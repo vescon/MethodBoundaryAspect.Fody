@@ -2,7 +2,9 @@
 
 # Async methods
 
-Aspects work on `async` methods returning `Task`, `Task<T>`, `ValueTask`, `ValueTask<T>` and `void`, but the timing differs from synchronous methods (see [When the aspect methods are called](../README.md#when-the-aspect-methods-are-called)). Applied to
+Aspects work on `async` methods returning `Task`, `Task<T>`, `ValueTask`, `ValueTask<T>` and `void`, but the timing differs from synchronous methods (see [When the aspect methods are called](../README.md#when-the-aspect-methods-are-called)).
+
+## When the aspect methods run
 
 ```csharp
 [Log]
@@ -14,45 +16,21 @@ public async Task MethodAsync()
 }
 ```
 
-- `OnEntry` runs when `MethodAsync` is called, followed by "Entering original method" on the same thread.
-- `OnExit` runs when `MethodAsync` returns its `Task` to the caller, synchronously on the calling thread. This may be long before the awaited work has completed.
-- "Exiting original method" is written after the task of `DoSomeOtherWorkAsync` has completed, possibly on another thread.
-- `OnException` runs if the awaited work fails (a faulted task, an exception, or awaiting `null`), on the thread on which the exception occurred, possibly long after `OnExit`.
+1. `OnEntry` runs when `MethodAsync` is called, followed by "Entering original method" on the same thread.
+2. `OnExit` runs when `MethodAsync` returns its `Task` to the caller, synchronously on the calling thread. This may be long before the awaited work has completed.
+3. "Exiting original method" is written after the task of `DoSomeOtherWorkAsync` has completed, possibly on another thread.
+4. `OnException` runs if the awaited work fails (a faulted task, an exception, or awaiting `null`), on the thread on which the exception occurred, possibly long after `OnExit`.
 
-So, unlike for synchronous methods, `OnExit` is called whether or not `OnException` is called. `OnException` can even run **before** `OnExit`: if the method throws before its first `await` that does not complete synchronously, the exception is handled while the method is still running. An exception thrown by `OnEntry` or `OnExit` itself is thrown synchronously to the caller, it is not stored in the returned task.
+What follows from this:
 
-If `OnException` should only handle exceptions thrown after the method returned, track it with the `MethodExecutionTag`:
+- **`OnExit` is called whether or not `OnException` is called,** unlike for synchronous methods.
+- **`OnException` can run before `OnExit`:** if the method throws before its first `await` that does not complete synchronously, the exception is handled while the method is still running.
+- **An exception thrown by `OnEntry` or `OnExit` itself** is thrown synchronously to the caller, it is not stored in the returned task.
+- **The aspect is called once per call of the async method,** also if it is applied to the class or assembly. The compiler-generated state machine (its `MoveNext` method runs each time the method resumes after an `await`) is not woven, so `args.Method` is always the async method itself ([#66](https://github.com/vescon/MethodBoundaryAspect.Fody/issues/66)).
 
-```csharp
-public sealed class LogAttribute : OnMethodBoundaryAspect
-{
-    public override void OnEntry(MethodExecutionArgs args)
-    {
-        Console.WriteLine("On entry");
-        args.MethodExecutionTag = false;
-    }
+## Running code when the work has finished
 
-    public override void OnExit(MethodExecutionArgs args)
-    {
-        Console.WriteLine("On exit");
-        args.MethodExecutionTag = true;
-    }
-
-    public override void OnException(MethodExecutionArgs args)
-    {
-        if ((bool)args.MethodExecutionTag)
-            return;
-
-        Console.WriteLine("On exception");
-    }
-}
-```
-
-With several aspects each aspect has its own tag, the value set in `OnExit` is seen in `OnException`. Known issue: `OnExit` runs on the calling thread while the method returns its task, `OnException` runs in the state machine, possibly on another thread. If the work fails at that moment both run at the same time on the same `MethodExecutionArgs`, so the tag, `ReturnValue` and `Exception` are not safe to use in both. This only happens for a failure right around the first `await`.
-
-The aspect is called once per call of the async method, also if it is applied to the class or assembly: the compiler-generated state machine (its `MoveNext` method runs each time the method resumes after an `await`) is not woven, so `args.Method` is always the async method itself ([#66](https://github.com/vescon/MethodBoundaryAspect.Fody/issues/66)).
-
-To run code when the asynchronous work has finished, continue the returned task in `OnExit`:
+Continue the returned task in `OnExit`:
 
 ```csharp
 public override void OnExit(MethodExecutionArgs args)
@@ -87,15 +65,61 @@ public static async Task<string> Process()
 // await Process() returns "An error happened: Bad data"
 ```
 
-## Task-like types with their own async method builder
+## The MethodExecutionTag in OnException
 
-`OnException` is woven into the catch block of the compiler-generated state machine, which completes the async method builder of the compiler (`AsyncTaskMethodBuilder`, `AsyncValueTaskMethodBuilder`, `AsyncVoidMethodBuilder`, ...). Methods returning a task-like type with its own builder (e.g. `UniTask`) can only be woven if their aspects use `OnEntry` and `OnExit` only. A task-like type implemented as a class has no default value other than `null`: if an aspect skips the method body or swallows an exception without setting `args.ReturnValue`, the method returns `null`. A method which also has an aspect with `OnException` is not changed at all, and a build warning is written ("... is not woven"). Exclude the method from weaving with `[DisableWeaving]` to remove the warning.
+If `OnException` should only handle exceptions thrown after the method returned its task, track it with the `MethodExecutionTag`:
+
+```csharp
+public sealed class LogAttribute : OnMethodBoundaryAspect
+{
+    public override void OnEntry(MethodExecutionArgs args)
+    {
+        Console.WriteLine("On entry");
+        args.MethodExecutionTag = false;
+    }
+
+    public override void OnExit(MethodExecutionArgs args)
+    {
+        Console.WriteLine("On exit");
+        args.MethodExecutionTag = true;
+    }
+
+    public override void OnException(MethodExecutionArgs args)
+    {
+        if ((bool)args.MethodExecutionTag)
+            return;
+
+        Console.WriteLine("On exception");
+    }
+}
+```
+
+With several aspects each aspect has its own tag, the value set in `OnExit` is seen in `OnException`.
+
+**Known issue:** `OnExit` runs on the calling thread while the method returns its task, `OnException` runs in the state machine, possibly on another thread. If the work fails at that moment, both run at the same time on the same `MethodExecutionArgs`, so the tag, `ReturnValue` and `Exception` are not safe to use in both. This only happens for a failure right around the first `await`.
 
 ## FlowBehavior in async methods
 
-- `FlowBehavior.Return` in `OnEntry`: `args.ReturnValue` is what the method returns, so it has to be a task, e.g. `args.ReturnValue = Task.FromResult(42);`. If no aspect sets it, the method returns a completed task (with the default value as result for `Task<T>`).
-- `FlowBehavior.Continue` in `OnException`: the returned task completes successfully with `args.ReturnValue` as its result (the value, not a task), e.g. `args.ReturnValue = 0;` for a `Task<int>`. If no aspect sets it, the result is the default value. For `Task<T>` and `ValueTask<T>`, `args.ReturnValue` is set to `null` before `OnException` is called, the task returned to the caller (provided to `OnExit`) is never the result. For `Task`, `ValueTask` and `void` methods `args.ReturnValue` is not changed and still holds the returned task (or `null` if the method had not returned it yet).
-- An exception thrown in `OnException` (e.g. to wrap the original exception) faults the returned task with that exception, like it is thrown to the caller of a synchronous method. The `OnException` of the remaining aspects is not called.
+**`FlowBehavior.Return` in `OnEntry`** skips the method body:
+
+- `args.ReturnValue` is what the method returns, so it has to be a task, e.g. `args.ReturnValue = Task.FromResult(42);`.
+- If no aspect sets it, the method returns a completed task (with the default value as result for `Task<T>`).
+
+**`FlowBehavior.Continue` in `OnException`** swallows the exception, the returned task completes successfully:
+
+- `args.ReturnValue` is the result of the task (the value, not a task), e.g. `args.ReturnValue = 0;` for a `Task<int>`. If no aspect sets it, the result is the default value.
+- For `Task<T>` and `ValueTask<T>`, `args.ReturnValue` is set to `null` before `OnException` is called: the task returned to the caller (which `OnExit` got) is never the result.
+- For `Task`, `ValueTask` and `void` methods `args.ReturnValue` is not changed and still holds the returned task (or `null` if the method had not returned it yet).
+
+**An exception thrown in `OnException`** (e.g. to wrap the original exception) faults the returned task with that exception, like it is thrown to the caller of a synchronous method. The `OnException` of the remaining aspects is not called.
+
+## Task-like types with their own async method builder
+
+`OnException` is woven into the catch block of the compiler-generated state machine, which completes the async method builder of the compiler (`AsyncTaskMethodBuilder`, `AsyncValueTaskMethodBuilder`, `AsyncVoidMethodBuilder`, `PoolingAsyncValueTaskMethodBuilder`, ...). For a method returning a task-like type with its own builder (e.g. `UniTask`):
+
+- **Aspects with `OnEntry` and `OnExit` only are woven.**
+- **With an aspect that has `OnException` the method is not changed at all,** and a build warning is written ("... is not woven"). `[DisableWeaving]` on the method removes the warning.
+- **A task-like type implemented as a class has no default value other than `null`:** if an aspect skips the method body or swallows an exception without setting `args.ReturnValue`, the method returns `null`.
 
 ## Runtime-async methods (.NET 11)
 
@@ -111,7 +135,7 @@ With `<Features>runtime-async=on</Features>` the C# compiler emits `async` metho
   private async Task<int> LoadCoreAsync() { /* ... */ }
   ```
 
-  `OnEntry` and `OnExit` work like for an async method (`OnExit` when the task is returned, `args.ReturnValue` is the task). `OnException` is not called for a failure of the asynchronous work, because the wrapper only returns the task. To react to it, continue the task in `OnExit` (see above).
+  `OnEntry` and `OnExit` work like for an async method (`OnExit` when the task is returned, `args.ReturnValue` is the task). `OnException` is not called for a failure of the asynchronous work, because the wrapper only returns the task. To react to it, [continue the task](#running-code-when-the-work-has-finished) in `OnExit`.
 - **Remove the warning** with [`[DisableWeaving]`](../README.md#excluding-methods-disableweaving) on the method, if it does not need an aspect.
 
 Weaving runtime-async methods is planned for version 4, see the [CHANGELOG](../CHANGELOG.md#planned-for-version-4).

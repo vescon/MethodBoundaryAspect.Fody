@@ -15,7 +15,7 @@ The aspect calls are woven into the IL at build time, so there is no reflection 
 | `FlowBehavior` is only checked after the calls of an aspect which sets it | the checks after `OnEntry` and `OnException` | `DisableExecutionArgsOptimization` |
 | Async methods get no wrapper method | no additional call level, the aspect state lives in the compiler-generated state machine | - |
 
-What an aspect costs with and without these optimizations: see [Measured overhead](#measured-overhead).
+What an aspect costs with and without these optimizations: [Measured overhead](#measured-overhead).
 
 ## Providing only what is used
 
@@ -81,26 +81,13 @@ The weaver decides when the project is woven, like for the [`MethodExecutionArgs
 
 ## Measured overhead
 
-An aspect with `OnEntry` and `OnExit` that uses no `args` property costs about **3 ns and 72 bytes** per call (a static method, .NET 8 and 10, BenchmarkDotNet [benchmark](../src/MethodBoundaryAspect.Fody.Benchmark/Program.cs)), providing all `args` properties costs about 11 ns and 152 bytes.
+An aspect with `OnEntry` and `OnExit` that uses no `args` property costs about **3 ns and 72 bytes** per call, providing all `args` properties costs about 11 ns and 152 bytes.
 
-Overhead of an aspect with `OnEntry` and `OnExit` compared to the same call without an aspect ([benchmark](../src/MethodBoundaryAspect.Fody.Benchmark/Program.cs), .NET 8, BenchmarkDotNet short run). The allocations are what the call allocates in total (the call without an aspect allocates nothing, the generic one 24 B); the times of a short run vary by some ns between machines and runs:
+The tables show the overhead of an aspect with `OnEntry` and `OnExit` compared to the same call without an aspect ([benchmark](../src/MethodBoundaryAspect.Fody.Benchmark/Program.cs), BenchmarkDotNet). "Allocated" is what the call allocates in total. Differences of a few ns are within the variation between machines and runs.
 
-| Aspect | Static method: time | Static method: allocated | Open generic method: time | Open generic method: allocated |
-|---|---:|---:|---:|---:|
-| uses no property | +2.8 ns | 72 B | +4.8 ns | 96 B |
-| uses no property, created for every call (`DisableAspectInstanceReuse`) | +3.3 ns | 120 B | - | - |
-| uses `args.Method` | +4.1 ns | 72 B | - | - |
-| all properties provided (`DisableExecutionArgsOptimization`) | +10.9 ns | 152 B | +9.6 ns | 128 B |
+### .NET 10
 
-To reproduce the numbers (the project weaves with the local weaver, so build it first; run it from its folder, BenchmarkDotNet needs to find exactly one project file):
-
-```
-dotnet build -c Release src/MethodBoundaryAspect.Fody
-cd src/MethodBoundaryAspect.Fody.Benchmark
-dotnet run -c Release -f net10.0 -- --filter "*" --job short
-```
-
-The project targets `net8.0` and `net10.0` (use `-f net8.0` for the first table, `-f net10.0` for the tables below). The same benchmark on .NET 10 (default BenchmarkDotNet job, a longer and more exact run than the short job above, so the two tables are not comparable with each other; baseline 20.9 ns, the generic call without an aspect allocates nothing there):
+The call without an aspect takes 20.9 ns and allocates nothing (default job of BenchmarkDotNet):
 
 | Aspect | Static method: time | Static method: allocated | Open generic method: time | Open generic method: allocated |
 |---|---:|---:|---:|---:|
@@ -109,7 +96,9 @@ The project targets `net8.0` and `net10.0` (use `-f net8.0` for the first table,
 | uses `args.Method` | +3.1 ns | 72 B | - | - |
 | all properties provided (`DisableExecutionArgsOptimization`) | +10.2 ns | 152 B | +7.5 ns | 128 B |
 
-Several aspects and async methods on .NET 10 (the call without an aspect: 20.9 ns, the async call without an aspect: 26.9 ns). The weaver only emits the code for `MethodExecutionTag` and `FlowBehavior` if an aspect uses them:
+The row "created for every call" is faster than the shared aspect because the benchmark aspect does nothing: the .NET 10 JIT then removes all allocations of the call (escape analysis: the aspect, the `MethodExecutionArgs` and the arguments array stay on the stack). The numbers of that row only apply to such empty aspects.
+
+Several aspects and async methods (the async call without an aspect takes 26.9 ns). The weaver only emits the code for `MethodExecutionTag` and `FlowBehavior` if an aspect uses them:
 
 | Case | Time | Allocated |
 |---|---:|---:|
@@ -118,4 +107,25 @@ Several aspects and async methods on .NET 10 (the call without an aspect: 20.9 n
 | async method, one aspect | +2.2 ns | 144 B |
 | async method, two aspects | +3.5 ns | 144 B |
 
-The .NET 10 JIT removes all allocations of a call with an aspect that is created for every call when the aspect does nothing and doesn't leak (escape analysis: the aspect, the `MethodExecutionArgs` and the arguments array stay on the stack), which is why that row is faster than the shared aspect, 0 B instead of 72 B. The numbers of that row only apply to such empty aspects.
+### .NET 8
+
+A short run (`--job short`), less exact than the default job above, so the two runtimes are not comparable by these tables. The generic call without an aspect allocates 24 B here:
+
+| Aspect | Static method: time | Static method: allocated | Open generic method: time | Open generic method: allocated |
+|---|---:|---:|---:|---:|
+| uses no property | +2.8 ns | 72 B | +4.8 ns | 96 B |
+| uses no property, created for every call (`DisableAspectInstanceReuse`) | +3.3 ns | 120 B | - | - |
+| uses `args.Method` | +4.1 ns | 72 B | - | - |
+| all properties provided (`DisableExecutionArgsOptimization`) | +10.9 ns | 152 B | +9.6 ns | 128 B |
+
+### Running the benchmark
+
+The project targets `net8.0` and `net10.0` and weaves with the local weaver, so build the weaver first. Run it from its folder, BenchmarkDotNet needs to find exactly one project file:
+
+```
+dotnet build -c Release src/MethodBoundaryAspect.Fody
+cd src/MethodBoundaryAspect.Fody.Benchmark
+dotnet run -c Release -f net10.0 -- --filter "*" --job short
+```
+
+Without `--job short` the run takes 6 to 10 minutes.

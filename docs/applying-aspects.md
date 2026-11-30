@@ -6,11 +6,30 @@ The section [Applying aspects](../README.md#applying-aspects) of the README show
 
 ## Filtering by name and visibility
 
-Aspects can be narrowed down with regular expressions (also an aspect applied directly to a method), which are matched against the namespace, the type name and the method name (property accessors are named `get_Name`/`set_Name`). Nested classes have the namespace of their outermost class, their type name is the name of the nested class itself (e.g. `Inner` for `Outer.Inner`). Generic types have their metadata name with the number of type parameters, e.g. ``Repository`1`` for `Repository<T>`:
+### By name
+
+Aspects can be narrowed down with regular expressions (also an aspect applied directly to a method), which are matched against the namespace, the type name and the method name:
 
 ```csharp
 [assembly: Log(NamespaceFilter = @"^MyApp\.Services", TypeNameFilter = "Service$", MethodNameFilter = "^(?!get_|set_)")]
 ```
+
+The regular expressions are not anchored and case sensitive: `"Service"` also matches `OrderServiceFactory`, use `^Service$` for the exact name. A filter that takes longer than 30 seconds to match fails the build.
+
+The filters see the names as they are in the compiled assembly:
+
+| Code | Name the filter sees |
+|---|---|
+| a nested class `Outer.Inner` | type name `Inner`, with the namespace of its outermost class |
+| a generic type `Repository<T>` | ``Repository`1`` (with the number of type parameters) |
+| a property `Name` | the accessors `get_Name` and `set_Name` |
+| an indexer | `get_Item` and `set_Item` |
+| an operator | `op_Addition`, `op_Equality`, ... |
+| an explicit interface implementation `void IDisposable.Dispose()` | `System.IDisposable.Dispose`, a `private` method |
+
+So for an explicit interface implementation `^Dispose$` does not match, `AttributeTargetMemberAttributes = MulticastAttributes.Public` excludes it, and the example above, `^(?!get_|set_)`, does not exclude its accessors (`System.IFoo.get_Name`).
+
+### By visibility
 
 `AttributeTargetMemberAttributes` restricts the visibility of the methods (by default methods of any visibility are woven, `MulticastAttributes.AnyVisibility`). Methods of other visibilities are not rewritten at all. E.g. only public methods (and public property accessors):
 
@@ -35,9 +54,7 @@ The filter is applied to the visibility of the method itself, so a public method
 | `InternalOrProtected` | `protected internal` |
 | `Public` | `public` |
 
-The filters see the names as they are in the compiled assembly. An explicit interface implementation (`void IDisposable.Dispose()`) is a `private` method named `System.IDisposable.Dispose`: `AttributeTargetMemberAttributes = MulticastAttributes.Public` excludes it, `^Dispose$` does not match it, and the example above, `^(?!get_|set_)`, does not exclude the accessors of an explicit implementation (`System.IFoo.get_Name`). Operators are named `op_Addition`, `op_Equality`, ..., and the accessors of an indexer `get_Item`/`set_Item`.
-
-The regular expressions are not anchored and case sensitive: `"Service"` also matches `OrderServiceFactory`, use `^Service$` for the exact name. A filter that takes longer than 30 seconds to match fails the build.
+### Where the filters are set
 
 `NamespaceFilter`, `TypeNameFilter`, `MethodNameFilter` and `AttributeTargetMemberAttributes` are read **where the aspect is applied** (as named arguments of the attribute). The weaver does not run the code of your aspects, so a value set in the constructor of the aspect, or by overriding the property, is ignored. A build warning is written for each aspect which does that.
 

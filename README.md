@@ -126,7 +126,7 @@ When the project is built, Fody runs the weaver on the compiled assembly. For ev
 ```csharp
 public int Add(int a, int b)
 {
-    var aspect = new LogAttribute();           // a new aspect instance for every call (or a shared one, see Aspect instances)
+    var aspect = new LogAttribute();           // or a shared instance, see below
     var args = new MethodExecutionArgs
     {
         Instance = this,
@@ -155,7 +155,7 @@ public int Add(int a, int b)
 
 Consequences worth knowing:
 
-- **A new aspect instance per call:** the constructor arguments and properties of the attribute (e.g. `[Log(Level = "Debug")]`) are applied each time. Instance fields are not shared between calls, use `args.MethodExecutionTag`. An aspect without state is shared instead, see [Aspect instances](docs/performance.md#aspect-instances).
+- **Don't keep data of a call in instance fields of the aspect,** use `args.MethodExecutionTag`. An aspect is created for every call with the constructor arguments and properties of the attribute (e.g. `[Log(Level = "Debug")]`); an aspect without state is created once and shared by all calls, see [Aspect instances](docs/performance.md#aspect-instances).
 - **The original body runs in `$_executor_<Name>`**, which shows up in stack traces.
 - **Only the method body is guarded by `OnException`**, not `OnEntry` and `OnExit` themselves.
 - **Only what is used is woven:** the aspect methods you override and the `args` properties your aspects read, see [Performance](docs/performance.md).
@@ -216,7 +216,7 @@ public sealed class TransactionScopeAttribute : OnMethodBoundaryAspect
 public void Save() { /* database work isolated in the surrounding transaction */ }
 ```
 
-Each aspect has its own `MethodExecutionTag`, even if several aspects are applied to the same method: an aspect that did not set the tag sees `null`. For async methods read the [note on the tag](docs/async-methods.md), `OnException` can run at the same time as `OnExit`.
+Each aspect has its own `MethodExecutionTag`, even if several aspects are applied to the same method: an aspect that did not set the tag sees `null`. For async methods read the [note on the tag](docs/async-methods.md#the-methodexecutiontag-in-onexception), `OnException` can run at the same time as `OnExit`.
 
 ## Applying aspects
 
@@ -411,7 +411,7 @@ The page [Async methods](docs/async-methods.md) has the details: the exact order
 - **Method boundaries only.** An aspect runs before the method body, after it, and when it throws. It cannot change code inside the method, add members or interfaces, or validate how it is used at build time.
 - **Not every method is woven,** e.g. constructors, abstract methods, lambdas and local functions. See the [list](#methods-classes-properties-and-assemblies).
 - **The code of the aspect does not run at build time.** A filter set in the constructor of an aspect is ignored (with a warning).
-- **The aspect instance is not kept between calls,** see [Aspect instances](docs/performance.md#aspect-instances).
+- **The aspect instance keeps no data between calls,** see [Aspect instances](docs/performance.md#aspect-instances).
 - **Async and iterator methods have a different timing,** see [When the aspect methods are called](#when-the-aspect-methods-are-called). Task-like types with an own builder (e.g. `UniTask`) cannot use `OnException`.
 - **Methods compiled with runtime-async (.NET 11) are not woven yet,** see the [workarounds](docs/async-methods.md#runtime-async-methods-net-11).
 - **Ref structs and pointers** are `null` in `args`, see [Ref structs](docs/ref-structs.md).
@@ -419,13 +419,9 @@ The page [Async methods](docs/async-methods.md) has the details: the exact order
 
 ## Performance
 
-The aspect calls are woven into the IL at build time, so there is no reflection and no proxy at runtime. An aspect with `OnEntry` and `OnExit` that uses no `args` property costs about **3 ns and 72 bytes** per call, providing all `args` properties costs about 11 ns and 152 bytes. The weaver keeps the overhead low by itself:
+The aspect calls are woven into the IL at build time, so there is no reflection and no proxy at runtime. An aspect with `OnEntry` and `OnExit` that uses no `args` property costs about **3 ns and 72 bytes** per call, providing all `args` properties costs about 11 ns and 152 bytes.
 
-- only the `MethodExecutionArgs` properties your aspects use are provided
-- an aspect without state is created once and shared by all calls
-- only the aspect methods you override are called
-
-The page [Performance](docs/performance.md) describes these optimizations, how to switch them off, tips for hot paths and the benchmark tables.
+The page [Performance](docs/performance.md) describes what the weaver optimizes by itself, how to switch it off, tips for hot paths and the benchmark tables.
 
 ## Troubleshooting
 
@@ -441,7 +437,7 @@ The page [Performance](docs/performance.md) describes these optimizations, how t
 
 ### The fields of my aspect are empty or reset in every call
 
-A new aspect instance is created for every call (or, for an aspect without state, one is shared by all calls), so instance fields do not keep values between the calls. Keep per-call data in `args.MethodExecutionTag`, and shared data in a `static` field (thread safe, the calls can run concurrently).
+An aspect is created for every call (an aspect without state is created once and shared by all calls), so instance fields do not keep values between the calls. Keep the data of a call in `args.MethodExecutionTag`, and shared data in a `static` field (thread safe, the calls can run concurrently).
 
 ### A property of `args` is `null`
 
@@ -465,13 +461,4 @@ A new aspect instance is created for every call (or, for an aspect without state
 
 ## Contributing
 
-Issues and pull requests are welcome, feel free to [fork](https://github.com/vescon/MethodBoundaryAspect.Fody/fork) the repository. See [CONTRIBUTING.md](CONTRIBUTING.md) for what a change needs, and [SECURITY.md](SECURITY.md) to report a vulnerability.
-
-```
-dotnet build --configuration Release src/MethodBoundaryAspect.Fody.sln -m:1 -nodeReuse:false
-dotnet test src/MethodBoundaryAspect.Fody.UnitTests.NetFramework --configuration Release --no-build
-dotnet test src/MethodBoundaryAspect.Fody.UnitTests.NetCore --configuration Release --no-build
-dotnet test src/MethodBoundaryAspect.Fody.RuntimeTests --configuration Release --no-build
-```
-
-`RuntimeTests` builds a project with the weaver from this repository and runs the woven code on .NET Framework 4.6.2, 4.8 and 4.8.1 and .NET 8, 9, 10 and 11 (a .NET 11 SDK is needed to build it).
+Issues and pull requests are welcome, feel free to [fork](https://github.com/vescon/MethodBoundaryAspect.Fody/fork) the repository. [CONTRIBUTING.md](CONTRIBUTING.md) describes how to build and test and what a change needs, [SECURITY.md](SECURITY.md) how to report a vulnerability.
