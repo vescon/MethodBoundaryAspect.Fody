@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Mono.Cecil;
@@ -17,7 +18,7 @@ namespace MethodBoundaryAspect.Fody
 
         public static bool IsGroupingType(TypeDefinition type)
         {
-            return type.IsNested && type.IsSpecialName && type.Name.StartsWith("<G>$");
+            return type.IsNested && type.IsSpecialName && type.Name.StartsWith("<G>$", StringComparison.Ordinal);
         }
 
         /// <summary>The implementation methods of the accessors of the extension properties of a class.</summary>

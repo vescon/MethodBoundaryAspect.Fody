@@ -489,7 +489,7 @@ namespace MethodBoundaryAspect.Fody
             if (arityIndex >= 0)
                 name = name.Substring(0, arityIndex);
 
-            return name.EndsWith("MethodBuilder") && name.Contains("Async");
+            return name.EndsWith("MethodBuilder", StringComparison.Ordinal) && name.IndexOf("Async", StringComparison.Ordinal) >= 0;
         }
     }
 }

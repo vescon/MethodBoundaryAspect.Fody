@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Mono.Cecil;
@@ -109,7 +110,7 @@ namespace MethodBoundaryAspect.Fody
                     continue;
 
                 var name = instruction.OpCode.Name;
-                if (name.StartsWith("ldc.") || (name.StartsWith("ldarg") && !name.StartsWith("ldarga")))
+                if (name.StartsWith("ldc.", StringComparison.Ordinal) || (name.StartsWith("ldarg", StringComparison.Ordinal) && !name.StartsWith("ldarga", StringComparison.Ordinal)))
                     continue;
 
                 if (code == Code.Stfld && instruction.Operand is FieldReference field && field.Resolve()?.DeclaringType == type)

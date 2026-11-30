@@ -96,7 +96,7 @@ namespace MethodBoundaryAspect.Fody
                 + "_" + prefix + "_"
                 + Path.GetFileNameWithoutExtension(fileInfoSource.Name)
                 + "_Weaved_"
-                + fileInfoSource.Extension.ToLower();
+                + fileInfoSource.Extension.ToLowerInvariant();
         }
 
         public string WeaveToShadowFile(string assemblyPath, IAssemblyResolver assemblyResolver)
@@ -275,7 +275,7 @@ namespace MethodBoundaryAspect.Fody
             var genericMarker = name.IndexOf('`');
             if (genericMarker >= 0)
                 name = name.Substring(0, genericMarker);
-            return name.EndsWith("Attribute") ? name.Substring(0, name.Length - "Attribute".Length) : name;
+            return name.EndsWith("Attribute", StringComparison.Ordinal) ? name.Substring(0, name.Length - "Attribute".Length) : name;
         }
 
         /// <summary>
@@ -468,7 +468,7 @@ namespace MethodBoundaryAspect.Fody
         // a method an aspect of the type could be woven into, also of a nested type
         private static bool HasMethodWithBody(TypeDefinition type)
         {
-            return type.Methods.Any(m => m.HasBody && !m.IsConstructor && !IsFinalizer(m) && !m.Name.StartsWith("<"))
+            return type.Methods.Any(m => m.HasBody && !m.IsConstructor && !IsFinalizer(m) && !m.Name.StartsWith("<", StringComparison.Ordinal))
                    || type.NestedTypes.Any(HasMethodWithBody);
         }
 
@@ -476,7 +476,7 @@ namespace MethodBoundaryAspect.Fody
         // type of the method or in a closure class. They are not woven, also not by an aspect of the class.
         private void WarnAboutIgnoredAspectsOfAnonymousMethods(TypeDefinition type)
         {
-            foreach (var method in type.Methods.Where(m => m.Name.StartsWith("<")))
+            foreach (var method in type.Methods.Where(m => m.Name.StartsWith("<", StringComparison.Ordinal)))
             {
                 WarnAboutIgnoredAspects(
                     method.CustomAttributes,
@@ -487,7 +487,7 @@ namespace MethodBoundaryAspect.Fody
 
         private static TypeDefinition GetUserType(TypeDefinition type)
         {
-            while (type.DeclaringType != null && type.Name.StartsWith("<"))
+            while (type.DeclaringType != null && type.Name.StartsWith("<", StringComparison.Ordinal))
                 type = type.DeclaringType;
 
             return type;
@@ -744,7 +744,7 @@ namespace MethodBoundaryAspect.Fody
             return !(method.IsAbstract // abstract or interface method
                      || method.IsConstructor
                      || IsFinalizer(method)
-                     || name.StartsWith("<") // anonymous
+                     || name.StartsWith("<", StringComparison.Ordinal) // anonymous
                      || method.IsPInvokeImpl); // extern
         }
 

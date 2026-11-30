@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Mono.Cecil;
@@ -48,7 +49,7 @@ namespace MethodBoundaryAspect.Fody
                         if (!IsCall(instruction) || !(instruction.Operand is MethodReference called))
                             continue;
 
-                        if (!called.Name.StartsWith("set_") || !IsOfHierarchy(called.DeclaringType, hierarchy))
+                        if (!called.Name.StartsWith("set_", StringComparison.Ordinal) || !IsOfHierarchy(called.DeclaringType, hierarchy))
                             continue;
 
                         var propertyName = GetAccessedPropertyName(called.Name);
@@ -74,7 +75,7 @@ namespace MethodBoundaryAspect.Fody
 
         private static string GetAccessedPropertyName(string accessorName)
         {
-            if (!accessorName.StartsWith("get_") && !accessorName.StartsWith("set_"))
+            if (!accessorName.StartsWith("get_", StringComparison.Ordinal) && !accessorName.StartsWith("set_", StringComparison.Ordinal))
                 return null;
 
             var propertyName = accessorName.Substring("get_".Length);
