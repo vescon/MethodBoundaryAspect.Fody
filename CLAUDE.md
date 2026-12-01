@@ -6,6 +6,27 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 A [Fody](https://github.com/Fody/Fody) weaver. Users derive aspects from `OnMethodBoundaryAspect` (overriding `OnEntry`/`OnExit`/`OnException`) and apply them to methods, classes or the assembly; at build time the weaver rewrites the IL of the target methods to call the aspects. The NuGet package `MethodBoundaryAspect.Fody` contains both the runtime attributes and the weaver.
 
+## Where to read what
+
+Read the README first: it is the user-facing description of what the weaver does, and the behavior described there is what the tests check.
+
+| File | Content |
+|---|---|
+| `README.md` | introduction, quickstart, writing and applying aspects, changing the method behavior, limitations, troubleshooting |
+| `docs/applying-aspects.md` | filters (names and visibilities the filters see), `[Conditional]` aspects, order and inheritance of several aspects, `[AspectOrderIndex]` |
+| `docs/method-behavior.md` | the executor method, exceptions of the aspect, `ref` returns, changed arguments, `FlowBehavior` edge cases |
+| `docs/async-methods.md` | timing of the calls, the tag in `OnException`, `FlowBehavior`, task-like types, runtime-async (.NET 11) |
+| `docs/ref-structs.md` | `Span<T>` and pointers (`null` in `args`) |
+| `docs/performance.md` | the optimizations (`ExecutionArgsUsageAnalyzer`, shared aspect instances, method infos), benchmark tables |
+| `docs/configuration.md` | the settings of `FodyWeavers.xml` (schema: `src/MethodBoundaryAspect.Fody/MethodBoundaryAspect.Fody.xcf`) |
+| `docs/build-warnings.md` | every warning and error of the weaver |
+| `docs/upgrading-to-version-3.md` | breaking changes of version 3, obsolete APIs, what is planned for version 4 |
+| `CHANGELOG.md` | changes per release; the top section "x.y.z (not released yet)" collects the next release; "Planned for version 4" lists the announced breaking changes |
+| `CONTRIBUTING.md`, `SECURITY.md` | how to build and test and what a change needs; reporting vulnerabilities |
+| `src/MethodBoundaryAspect/PackageReadme.md` | the short README shown on nuget.org (keep it in line with the README) |
+| `.github/workflows/main.yaml` | the CI: build, tests, coverage, pack, package smoke test, samples, publish on a `v*` tag |
+| `Samples/` | complete sample projects for .NET and .NET Framework, built and run by the CI |
+
 ## Commands
 
 The CI (`.github/workflows/main.yaml`, Windows) does exactly this:
@@ -37,6 +58,7 @@ dotnet test src/MethodBoundaryAspect.Fody.RuntimeTests --configuration Release -
 - `UnitTests.NetFramework` (net462, largest suite) – weaves `UnitTests.TestAssembly.NetFramework` (and a VB and an unverifiable test assembly) into a shadow copy `_<guid12>_..._Weaved_.dll`, runs PEVerify, loads it into a separate AppDomain and invokes methods via `AssemblyLoader`. Base classes: `MethodBoundaryAspectTestBase` (Shared), `MethodBoundaryAspectNetFrameworkTestBase`.
 - `UnitTests.NetCore` (net8) – weaves `UnitTests.TestAssembly.NetCore`/`NetStandard` and a net462 copy, inspects the woven IL with Cecil or captures warnings; tests that weave the same assembly share an xUnit collection and run one after another.
 - `RuntimeTests` (net462, net48, net481, net8.0, net9.0, net10.0, net11.0) – real Fody build with the local weaver (`<WeaverFiles ... WeaverClassNames="ModuleWeaver" />`), then plain xUnit tests of the woven code on each runtime. Its `FodyWeavers.xml` element is therefore `<ModuleWeaver>`; NuGet users write `<MethodBoundaryAspect>`. Aspects of another assembly come from `RuntimeTests.Aspects` (netstandard2.0, not woven). Prefer this project for behavior tests of woven code. It compiles with `LangVersion` 14 (generic attributes, extension blocks; `NewerLanguageFeaturesTests` for what the compilers of C# 12 to 14 emit); xUnit discovery on .NET Framework fails for some of them, so those tests are `#if NETCOREAPP`.
+- Other projects: `UnitTests.Shared` (test base classes), `UnitTests.TestAssembly.*` (the assemblies woven by the unit tests, incl. a Visual Basic one and an external one for aspects of another assembly), `UnitTests.TestProgram.NetFramework`/`TestProgramAspects.Shared` (a small program with aspects, Fody disabled, referenced by the NetFramework tests), `Benchmark` (BenchmarkDotNet, see Commands), `PackageSmokeTest` (not in the solution, see Commands).
 
 ## Weaver architecture
 
