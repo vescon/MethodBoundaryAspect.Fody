@@ -647,13 +647,13 @@ namespace MethodBoundaryAspect.Fody
             List<AspectInfo> aspectInfos,
             MethodInfoCompileTimeWeaver methodInfoCompileTimeWeaver)
         {
-            aspectInfos = AspectOrderer.Order(aspectInfos);
-            var aspectInfosWithMethods = aspectInfos
+            // before the order is checked: an aspect which is not woven into properties needs no order index there
+            var orderedAspectInfos = AspectOrderer.Order(aspectInfos
                 .Where(x => !x.SkipProperties || !isPropertyAccessor)
-                .ToList();
+                .ToList());
 
             var methodWeaver = MethodWeaverFactory.MakeWeaver(
-                module, method, aspectInfosWithMethods, methodInfoCompileTimeWeaver, _executionArgsUsageAnalyzer, _aspectInstanceCompileTimeWeaver, out var unsupportedReason);
+                module, method, orderedAspectInfos, methodInfoCompileTimeWeaver, _executionArgsUsageAnalyzer, _aspectInstanceCompileTimeWeaver, out var unsupportedReason);
             if (methodWeaver == null)
             {
                 // not touched at all, failing the build would block the whole project for a single method

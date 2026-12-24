@@ -103,7 +103,7 @@ Apply the aspect to the derived class or the override as well.
 
 - The lower index runs `OnEntry` first.
 - A method level index overrides a class level index, which overrides an assembly level index. For a nested class the index of the closest class that has one wins.
-- If one aspect of a method has an index, all aspects of the method need an index.
+- If one aspect of a method has an index, all aspects of the method need an index (on a property not the aspects with `[AspectSkipProperties(true)]`, they are not woven there).
 - Two different aspects must not have the same index (the same aspect applied on several levels shares its index).
 
 ```csharp

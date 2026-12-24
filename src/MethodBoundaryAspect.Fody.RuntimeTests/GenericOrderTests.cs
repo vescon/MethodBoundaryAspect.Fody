@@ -43,6 +43,17 @@ namespace MethodBoundaryAspect.Fody.RuntimeTests
             GenericOrderLog.Calls.Should().Equal("Plain", "Plain", "Second", "Plain", "Second");
         }
 
+        // weaving failed with "No order index provided for aspect" for the aspect which skips properties
+        [Fact]
+        public void AnAspectWhichSkipsPropertiesShouldNeedNoOrderIndexOnAProperty()
+        {
+            var target = new SkippedOrderMethods();
+            target.Property = 1;
+            target.Method();
+
+            GenericOrderLog.Calls.Should().Equal("Plain", "Skipped");
+        }
+
         [Fact]
         public void OrderIndexOfTheOpenGenericTypeShouldStillBeUsed()
         {
