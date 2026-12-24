@@ -295,8 +295,7 @@ namespace MethodBoundaryAspect.Fody
 
         protected override bool SavesTagAfterOnExit => true;
 
-        // the asynchronous work can fail on another thread while OnExit runs, the catch block of MoveNext replaces the
-        // ReturnValue then: the method still returns its task
+        // a ReturnValue set in OnExit which is not a task of the method is ignored: the method still returns its task
         protected override InstructionBlockChain ReadReturnValueAfterOnExit(VariableDefinition returnValue)
         {
             return _creator.ReadReturnValueIfOfType(ExecutionArgs, returnValue);
@@ -335,26 +334,27 @@ namespace MethodBoundaryAspect.Fody
                 .OfType<AspectDataOnAsyncMethod>()
                 .ToList();
 
-            // a FlowBehavior set in OnEntry (where Continue has no effect) must not swallow the exception
-            if (onExceptionAspects.Count > 0 && WritesFlowBehavior)
-            {
-                var resetFlowBehavior = _creator.ResetMethodExecutionArgsFlowBehavior(onExceptionAspects[0].GetMoveNextExecutionArgs(ExecutionArgs));
-                exceptionHandlerCurrent = resetFlowBehavior.InsertAfter(exceptionHandlerCurrent, processor);
-            }
+            var returnsResult = setResultMethod.Parameters.Count == 1;
+            var sharedArgs = onExceptionAspects[0].GetMoveNextExecutionArgs(ExecutionArgs);
+            var exceptionArgsVariable = moveNextCreator.CreateVariable(ExecutionArgs.PersistedType);
+            var exceptionArgs = new VariablePersistable(exceptionArgsVariable);
+
+            // with several aspects each one has its own tag, which is loaded before its OnException is called
+            var tag = !HandlesTags && (_executionArgsUsage & ExecutionArgsUsage.Tag) != 0
+                ? moveNextCreator.CreateVariable(_module.TypeSystem.Object)
+                : null;
+
+            var createExceptionArgs = CreateExceptionArgs(moveNextCreator, sharedArgs, exceptionArgsVariable, exceptionLocal, tag, returnsResult);
+            exceptionHandlerCurrent = createExceptionArgs.InsertAfter(exceptionHandlerCurrent, processor);
 
             // the result of the task if an aspect swallows the exception (FlowBehavior.Continue)
             VariableDefinition result = null;
             TypeReference returnedTaskType = null;
-            if (setResultMethod.Parameters.Count == 1)
+            if (returnsResult)
             {
                 var builderType = (GenericInstanceType)setResultMethod.DeclaringType;
                 result = moveNextCreator.CreateVariable(builderType.GenericArguments[0]);
                 returnedTaskType = GetReturnedTaskType(builderType);
-
-                // ReturnValue holds the task returned to the caller (set before OnExit), it is no result of the task:
-                // without a ReturnValue set by an aspect the task completes with the default value
-                var clearReturnValue = _creator.ClearMethodExecutionArgsReturnValue(onExceptionAspects[0].GetMoveNextExecutionArgs(ExecutionArgs));
-                exceptionHandlerCurrent = clearReturnValue.InsertAfter(exceptionHandlerCurrent, processor);
             }
 
             VariableDefinition flowBehavior = null; // one variable for the checks of all aspects
@@ -362,11 +362,13 @@ namespace MethodBoundaryAspect.Fody
             {
                 if (HandlesTags)
                 {
-                    var load = onExceptionAspect.LoadTagInMoveNext(ExecutionArgs);
+                    var load = onExceptionAspect.LoadTagInMoveNext(exceptionArgs);
                     exceptionHandlerCurrent = load.InsertAfter(exceptionHandlerCurrent, processor);
                 }
 
-                var callAspectOnException = onExceptionAspect.CallOnExceptionInMoveNext(ExecutionArgs, exceptionLocal);
+                var callAspectOnException = onExceptionAspect.CallOnExceptionInMoveNext(exceptionArgs, exceptionLocal);
+                if (tag != null)
+                    callAspectOnException.Add(CopyChangedTag(sharedArgs, exceptionArgsVariable, tag));
 
                 // without a FlowBehavior set by the aspect the exception is set on the task (or handled by the next aspect)
                 if (!WritesFlowBehavior || !onExceptionAspect.WritesFlowBehavior)
@@ -379,11 +381,9 @@ namespace MethodBoundaryAspect.Fody
                 var thenBody = new InstructionBlockChain();
                 if (result != null)
                 {
-                    // the method can return the task (and set it as ReturnValue) on another thread after the
-                    // ReturnValue was cleared above, e.g. if the exception is thrown after "await Task.Yield()"
-                    var executionArgs = onExceptionAspect.GetMoveNextExecutionArgs(ExecutionArgs);
-                    thenBody.Add(_creator.ClearMethodExecutionArgsReturnValue(executionArgs, returnedTaskType));
-                    thenBody.Add(_creator.ReadReturnValue(executionArgs, result));
+                    // a task set by the aspect is no result
+                    thenBody.Add(_creator.ClearMethodExecutionArgsReturnValue(exceptionArgs, returnedTaskType));
+                    thenBody.Add(_creator.ReadReturnValue(exceptionArgs, result));
                 }
                 thenBody.Add(loadBuilder.Clone());
                 if (result != null)
@@ -395,7 +395,7 @@ namespace MethodBoundaryAspect.Fody
                 var nop = Instruction.Create(OpCodes.Nop);
                 callAspectOnException.Add(_creator.IfFlowBehaviorIsAnyOf(
                     type => flowBehavior ?? (flowBehavior = moveNextCreator.CreateVariable(type)),
-                    onExceptionAspect.GetMoveNextExecutionArgs(ExecutionArgs),
+                    exceptionArgs,
                     nop,
                     thenBody,
                     FlowBehaviorValues.Continue, FlowBehaviorValues.Return));
@@ -423,6 +423,87 @@ namespace MethodBoundaryAspect.Fody
 
             // back to the short forms where the target is still in reach, all branches were widened above
             _moveNext.Body.Optimize();
+        }
+
+        /// <summary>
+        /// Creates the MethodExecutionArgs for OnException. OnException can run on another thread while OnExit is
+        /// still running, so they must not share one instance: each would change the tag, the ReturnValue and the
+        /// FlowBehavior of the other one. Only the exception is also set on the shared instance, it is seen in OnExit
+        /// if the method fails before its first await.
+        /// </summary>
+        private InstructionBlockChain CreateExceptionArgs(
+            InstructionBlockCreator moveNextCreator,
+            IPersistable sharedArgs,
+            VariableDefinition exceptionArgs,
+            VariableDefinition exception,
+            VariableDefinition tag,
+            bool returnsResult)
+        {
+            var chain = new InstructionBlockChain();
+            chain.Add(moveNextCreator.NewObject(exceptionArgs, exceptionArgs.VariableType, _module));
+
+            CopyIfUsed(ExecutionArgsUsage.Instance, "Instance");
+            CopyIfUsed(ExecutionArgsUsage.Method, "Method");
+            CopyIfUsed(ExecutionArgsUsage.Arguments, "Arguments");
+
+            // the ReturnValue is the task returned to the caller, it is no result of the task: without a ReturnValue
+            // set by an aspect the task completes with the default value
+            if (!returnsResult)
+                CopyIfUsed(ExecutionArgsUsage.ReadReturnValue, "ReturnValue");
+
+            if (tag != null)
+            {
+                var loadTag = sharedArgs.Load(true, false).Instructions.ToList();
+                loadTag.Add(Instruction.Create(OpCodes.Call, GetArgsMethod(exceptionArgs, "get_MethodExecutionTag")));
+                loadTag.Add(Instruction.Create(OpCodes.Stloc, tag));
+                loadTag.Add(Instruction.Create(OpCodes.Ldloc, exceptionArgs));
+                loadTag.Add(Instruction.Create(OpCodes.Ldloc, tag));
+                loadTag.Add(Instruction.Create(OpCodes.Call, GetArgsMethod(exceptionArgs, "set_MethodExecutionTag")));
+                chain.Add(new InstructionBlock("Copy MethodExecutionTag", loadTag));
+            }
+
+            chain.Add(_creator.SetMethodExecutionArgsException(sharedArgs, exception));
+            return chain;
+
+            void CopyIfUsed(ExecutionArgsUsage usage, string property)
+            {
+                if ((_executionArgsUsage & usage) == 0)
+                    return;
+
+                var instructions = new List<Instruction> { Instruction.Create(OpCodes.Ldloc, exceptionArgs) };
+                instructions.AddRange(sharedArgs.Load(true, false).Instructions);
+                instructions.Add(Instruction.Create(OpCodes.Call, GetArgsMethod(exceptionArgs, "get_" + property)));
+                instructions.Add(Instruction.Create(OpCodes.Call, GetArgsMethod(exceptionArgs, "set_" + property)));
+                chain.Add(new InstructionBlock("Copy " + property, instructions));
+            }
+        }
+
+        /// <summary>
+        /// A tag set in OnException is seen in OnExit if the method fails before its first await. A tag which was not
+        /// changed is not written: OnExit can set it at the same time.
+        /// </summary>
+        private InstructionBlock CopyChangedTag(IPersistable sharedArgs, VariableDefinition exceptionArgs, VariableDefinition tag)
+        {
+            var getTag = GetArgsMethod(exceptionArgs, "get_MethodExecutionTag");
+            var end = Instruction.Create(OpCodes.Nop);
+            var instructions = new List<Instruction>
+            {
+                Instruction.Create(OpCodes.Ldloc, exceptionArgs),
+                Instruction.Create(OpCodes.Call, getTag),
+                Instruction.Create(OpCodes.Ldloc, tag),
+                Instruction.Create(OpCodes.Beq, end)
+            };
+            instructions.AddRange(sharedArgs.Load(true, false).Instructions);
+            instructions.Add(Instruction.Create(OpCodes.Ldloc, exceptionArgs));
+            instructions.Add(Instruction.Create(OpCodes.Call, getTag));
+            instructions.Add(Instruction.Create(OpCodes.Call, GetArgsMethod(exceptionArgs, "set_MethodExecutionTag")));
+            instructions.Add(end);
+            return new InstructionBlock("Copy the changed MethodExecutionTag", instructions);
+        }
+
+        private MethodReference GetArgsMethod(VariableDefinition args, string name)
+        {
+            return new ReferenceFinder(_module).GetMethodReference(args.VariableType, name);
         }
 
         // the task returned to the caller, e.g. Task<TResult> for AsyncTaskMethodBuilder<TResult>

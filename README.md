@@ -91,7 +91,10 @@ Logging, timing, transactions or exception handling are repeated in many methods
    // Add returned 3
    ```
 
-Complete projects: [Samples/HelloWorld_NetCore](Samples/HelloWorld_NetCore) and [Samples/HelloWorld_NetFramework](Samples/HelloWorld_NetFramework).
+Complete projects:
+
+- [Samples/LoggingAsync_NetCore](Samples/LoggingAsync_NetCore): an aspect that logs calls, results, exceptions and the duration with `ILogger`, for synchronous and async methods
+- [Samples/HelloWorld_NetCore](Samples/HelloWorld_NetCore) and [Samples/HelloWorld_NetFramework](Samples/HelloWorld_NetFramework): the smallest example, with the aspect in a separate library
 
 ### Aspects in a separate library
 
@@ -164,7 +167,7 @@ Details: [the woven method](docs/method-behavior.md). Async methods are woven di
 
 ## Writing aspects
 
-Derive from `OnMethodBoundaryAspect` and override any of `OnEntry`, `OnExit` and `OnException`. All three get the same [MethodExecutionArgs](src/MethodBoundaryAspect/Attributes/MethodExecutionArgs.cs) instance per call:
+Derive from `OnMethodBoundaryAspect` and override any of `OnEntry`, `OnExit` and `OnException`. All three get the same [MethodExecutionArgs](src/MethodBoundaryAspect/Attributes/MethodExecutionArgs.cs) instance per call (`OnException` of an async method gets [its own](docs/async-methods.md#the-args-of-onexception)):
 
 | Property | Content |
 |---|---|
@@ -219,7 +222,7 @@ public void Save() { /* database work isolated in the surrounding transaction */
 > [!WARNING]
 > Use this aspect for synchronous methods only. `OnExit` of an `async` method runs when the task is returned, so the transaction would be committed **before** the work is done, also if the work fails later. Create the `TransactionScope` inside an `async` method instead, with `TransactionScopeAsyncFlowOption.Enabled`. Iterator methods have the same problem: the transaction would be committed before the first element is produced.
 
-Each aspect has its own `MethodExecutionTag`, even if several aspects are applied to the same method: an aspect that did not set the tag sees `null`. For async methods read the [note on the tag](docs/async-methods.md#the-methodexecutiontag-in-onexception), `OnException` can run at the same time as `OnExit`.
+Each aspect has its own `MethodExecutionTag`, even if several aspects are applied to the same method: an aspect that did not set the tag sees `null`. For async methods read the [note on the tag](docs/async-methods.md#the-methodexecutiontag-in-onexception).
 
 ### Using a logger or other services in an aspect
 
@@ -450,7 +453,7 @@ public override void OnExit(MethodExecutionArgs args)
 
 A `ValueTask` is not a `Task`: for methods returning `ValueTask` or `ValueTask<T>` this code does nothing, see [how to continue a ValueTask](docs/async-methods.md#valuetask).
 
-The page [Async methods](docs/async-methods.md) has the details: the exact order of the calls, replacing the returned task, `FlowBehavior` in async methods, the `MethodExecutionTag` when `OnExit` and `OnException` run at the same time, and task-like types such as `UniTask`.
+The page [Async methods](docs/async-methods.md) has the details: the exact order of the calls, replacing the returned task, `FlowBehavior` in async methods, what `OnException` gets when it runs at the same time as `OnExit`, and task-like types such as `UniTask`.
 
 ## Limitations
 

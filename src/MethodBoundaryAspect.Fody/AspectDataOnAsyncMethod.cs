@@ -94,25 +94,25 @@ namespace MethodBoundaryAspect.Fody
             }
         }
 
-        public InstructionBlockChain LoadTagInMoveNext(IPersistable executionArgs)
+        public InstructionBlockChain LoadTagInMoveNext(IPersistable exceptionArgs)
         {
-            var setMethod = _referenceFinder.GetMethodReference(executionArgs.PersistedType, "set_MethodExecutionTag");
+            var setMethod = _referenceFinder.GetMethodReference(exceptionArgs.PersistedType, "set_MethodExecutionTag");
             var sm = StateMachineFromMoveNext;
 
-            return _creator.CallVoidMethod(setMethod, GetMoveNextExecutionArgs(executionArgs),
+            return _creator.CallVoidMethod(setMethod, exceptionArgs,
                 new ArrayElementPersistable(
                     new FieldPersistable(new ThisLoadable(sm), _tagField.AsDefinedOn(sm)), 0,
                     _referenceFinder.GetTypeReference(typeof(object))));
         }
 
-        public InstructionBlockChain CallOnExceptionInMoveNext(IPersistable executionArgs, VariableDefinition exceptionLocal)
+        public InstructionBlockChain CallOnExceptionInMoveNext(IPersistable exceptionArgs, VariableDefinition exceptionLocal)
         {
             var onExceptionMethodRef = _referenceFinder.GetMethodReference(Info.AspectAttribute.AttributeType,
                 AspectMethodCriteria.IsOnExceptionMethod);
 
-            var setMethod = _referenceFinder.GetMethodReference(executionArgs.PersistedType, "set_Exception");
+            var setMethod = _referenceFinder.GetMethodReference(exceptionArgs.PersistedType, "set_Exception");
 
-            var setExceptionOnArgsBlock = _creator.CallVoidMethod(setMethod, GetMoveNextExecutionArgs(executionArgs),
+            var setExceptionOnArgsBlock = _creator.CallVoidMethod(setMethod, exceptionArgs,
                 new VariablePersistable(exceptionLocal));
 
             var sm = StateMachineFromMoveNext;
@@ -120,7 +120,7 @@ namespace MethodBoundaryAspect.Fody
 
             var aspectPersistable = new FieldPersistable(smPersistable, _aspectField.AsDefinedOn(sm));
             var callOnExceptionBlock = _creator.CallVoidMethod(onExceptionMethodRef,
-                aspectPersistable, GetMoveNextExecutionArgs(executionArgs));
+                aspectPersistable, exceptionArgs);
 
             var callAspectOnExceptionBlockChain = new InstructionBlockChain();
             callAspectOnExceptionBlockChain.Add(setExceptionOnArgsBlock);

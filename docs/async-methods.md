@@ -130,7 +130,14 @@ public sealed class LogAttribute : OnMethodBoundaryAspect
 
 With several aspects each aspect has its own tag, the value set in `OnExit` is seen in `OnException`.
 
-**Known issue:** `OnExit` runs on the calling thread while the method returns its task, `OnException` runs in the state machine, possibly on another thread. If the work fails at that moment, both run at the same time on the same `MethodExecutionArgs`, so the tag, `ReturnValue` and `Exception` are not safe to use in both. This only happens for a failure right around the first `await`.
+## The args of OnException
+
+`OnExit` runs on the calling thread while the method returns its task, `OnException` runs in the state machine, possibly on another thread. If the work fails right around the first `await`, both run at the same time. Therefore `OnException` gets its own `MethodExecutionArgs` instance with the same values:
+
+- What it changes there (e.g. `ReturnValue`) does not disturb a running `OnExit`.
+- If the method fails before its first `await`, `OnException` runs before `OnExit`. `OnExit` sees the exception in `args.Exception` then, and with a single aspect also a tag set in `OnException`.
+- The instances are different objects: don't use `args` as a key to find the data of a call, use the `MethodExecutionTag`.
+- An **object** in the tag is still shared by both. If `OnExit` and `OnException` change it, it has to be thread safe.
 
 ## FlowBehavior in async methods
 

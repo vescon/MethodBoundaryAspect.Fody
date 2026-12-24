@@ -5,7 +5,8 @@ namespace MethodBoundaryAspect.Fody.Attributes
 {
     /// <summary>
     /// This class contains various information about method boundary context.
-    /// All aspects of a method get the same instance for one call. The weaver only provides the properties the
+    /// All aspects of a method get the same instance for one call, only OnException of an async method gets another one
+    /// with the same values (it can run at the same time as OnExit). The weaver only provides the properties the
     /// aspects of the method use (<see cref="Arguments"/>, <see cref="ReturnValue"/>, <see cref="Method"/>,
     /// <see cref="Instance"/>), the others are <c>null</c>, and only handles <see cref="FlowBehavior"/> and
     /// <see cref="MethodExecutionTag"/> if an aspect uses them, see docs/performance.md of the repository.

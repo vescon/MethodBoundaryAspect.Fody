@@ -302,8 +302,7 @@ namespace MethodBoundaryAspect.Fody
 
         /// <summary>
         /// Like <see cref="ReadReturnValue"/>, but the value of the variable is kept if the ReturnValue is not an
-        /// instance of its type. For the task of an async method: the asynchronous work can fail on another thread while
-        /// OnExit runs and replace the ReturnValue (the catch block of MoveNext sets the result of a swallowed exception).
+        /// instance of its type. For the task of an async method: another value set in OnExit is ignored.
         /// </summary>
         public InstructionBlockChain ReadReturnValueIfOfType(IPersistable executionArgs, VariableDefinition returnValue)
         {
