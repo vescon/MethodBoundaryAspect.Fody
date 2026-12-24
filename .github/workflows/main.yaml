@@ -109,11 +109,14 @@ jobs:
     - name: Test the nuget package
       run: src\MethodBoundaryAspect.Fody.PackageSmokeTest\run.ps1
 
+    # the publish job pushes what is uploaded here: "dotnet nuget push" also pushes the symbol package next to the package
     - name: Upload Artifact
       uses: actions/upload-artifact@v7
       with:
         name: nupkg
-        path: 'Artifacts/Packages/**/*.nupkg'
+        path: |
+          Artifacts/Packages/**/*.nupkg
+          Artifacts/Packages/**/*.snupkg
 
     # The samples use the released package from nuget.org, this only checks that they still build and run. The
     # .NET Framework sample has project files in the old format, which the dotnet CLI cannot restore.
