@@ -55,6 +55,14 @@ namespace MethodBoundaryAspect.Fody.RuntimeTests
         }
 
         [Fact]
+        public void AnAspectWithoutAspectMethodsShouldNeedNoOrderIndex()
+        {
+            new EmptyOrderMethods().Method();
+
+            GenericOrderLog.Calls.Should().Equal("Plain");
+        }
+
+        [Fact]
         public void OrderIndexOfTheOpenGenericTypeShouldStillBeUsed()
         {
             new GenericOrderMethods().OpenGenericType();

@@ -15,4 +15,13 @@ namespace MethodBoundaryAspect.Fody.RuntimeTests.Targets
         {
         }
     }
+
+    public class EmptyOrderMethods
+    {
+        // the empty aspect is not woven and needs no order index
+        [PlainOrder, EmptyOrder, AspectOrderIndex(typeof(PlainOrderAttribute), 1)]
+        public void Method()
+        {
+        }
+    }
 }

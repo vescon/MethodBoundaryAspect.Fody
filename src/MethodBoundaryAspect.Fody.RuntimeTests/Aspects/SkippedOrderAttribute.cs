@@ -7,4 +7,11 @@ namespace MethodBoundaryAspect.Fody.RuntimeTests.Aspects
     {
         public override void OnEntry(MethodExecutionArgs arg) => GenericOrderLog.Add("Skipped");
     }
+
+    /// <summary>
+    /// Overrides no aspect method, so it is not woven.
+    /// </summary>
+    public sealed class EmptyOrderAttribute : OnMethodBoundaryAspect
+    {
+    }
 }

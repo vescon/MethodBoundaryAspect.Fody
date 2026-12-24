@@ -90,7 +90,7 @@ namespace MethodBoundaryAspect.Fody
         private static readonly ConditionalWeakTable<TypeDefinition, object> AspectMethodsCache =
             new ConditionalWeakTable<TypeDefinition, object>();
 
-        static AspectMethods GetUsedAspectMethods(TypeReference aspectType)
+        internal static AspectMethods GetUsedAspectMethods(TypeReference aspectType)
         {
             var key = aspectType.Resolve();
             if (key == null)

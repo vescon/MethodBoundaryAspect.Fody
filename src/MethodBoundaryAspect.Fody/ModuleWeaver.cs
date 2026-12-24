@@ -647,9 +647,11 @@ namespace MethodBoundaryAspect.Fody
             List<AspectInfo> aspectInfos,
             MethodInfoCompileTimeWeaver methodInfoCompileTimeWeaver)
         {
-            // before the order is checked: an aspect which is not woven into properties needs no order index there
+            // before the order is checked: an aspect which is not woven needs no order index, because it skips properties or
+            // overrides no aspect method (one with an obsolete role still takes part in the order of the others)
             var orderedAspectInfos = AspectOrderer.Order(aspectInfos
                 .Where(x => !x.SkipProperties || !isPropertyAccessor)
+                .Where(x => x.UsesAspectRoles || MethodWeaverFactory.GetUsedAspectMethods(x.AspectAttribute.AttributeType) != AspectMethods.None)
                 .ToList());
 
             var methodWeaver = MethodWeaverFactory.MakeWeaver(
