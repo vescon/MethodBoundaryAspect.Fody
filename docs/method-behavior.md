@@ -19,6 +19,15 @@ Async methods have no executor, see [Async methods](async-methods.md).
 
 Only the method body is guarded by `OnException`. An exception thrown by `OnEntry` or `OnExit` itself does not call `OnException` and is thrown to the caller. This also holds for async methods, where it is thrown synchronously and not stored in the returned task.
 
+With several aspects, the aspects whose `OnEntry` has already run get no further call either: if the second aspect throws in `OnEntry`, neither `OnExit` nor `OnException` of the first one is called, and what it opened (e.g. a transaction) stays open. Let an aspect that can throw in `OnEntry` (e.g. a validation) run before the aspects that open something, see [the order of the aspects](applying-aspects.md#several-aspects-on-one-method).
+
+## Methods of structs
+
+For a method of a struct, `args.Instance` is a boxed copy, made before `OnEntry`:
+
+- Changing it does not change the struct the method is called on.
+- `OnExit` and `OnException` get the same copy, so they don't see what the method body changed.
+
 ## The return value of a `ref` return
 
 For a method with a `ref` return, `args.ReturnValue` is the value of the returned variable. Setting it writes through the reference:

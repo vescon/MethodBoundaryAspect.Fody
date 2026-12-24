@@ -40,6 +40,8 @@ public override void OnExit(MethodExecutionArgs args)
 }
 ```
 
+This is for `Task` and `Task<T>`, for `ValueTask` see [below](#valuetask).
+
 Replacing the returned task changes the result the caller awaits, e.g. to turn a failure into a fallback value:
 
 ```csharp
@@ -63,6 +65,38 @@ public static async Task<string> Process()
 }
 
 // await Process() returns "An error happened: Bad data"
+```
+
+### ValueTask
+
+A `ValueTask` or `ValueTask<T>` is not a `Task`, so `args.ReturnValue is Task` is `false` for it. It may also be awaited only once: convert it to a `Task` and return a new `ValueTask` for that task to the caller.
+
+```csharp
+public sealed class FinishedAttribute : OnMethodBoundaryAspect
+{
+    public override void OnExit(MethodExecutionArgs args)
+    {
+        switch (args.ReturnValue)
+        {
+            case Task task:                       // also Task<T>
+                Continue(task);
+                break;
+            case ValueTask valueTask:
+                var work = valueTask.AsTask();
+                Continue(work);
+                args.ReturnValue = new ValueTask(work);
+                break;
+            case ValueTask<int> valueTaskOfInt:   // one case for each result type
+                var workOfInt = valueTaskOfInt.AsTask();
+                Continue(workOfInt);
+                args.ReturnValue = new ValueTask<int>(workOfInt);
+                break;
+        }
+    }
+
+    private static void Continue(Task task) =>
+        task.ContinueWith(t => Console.WriteLine("Asynchronous work finished: " + t.Status));
+}
 ```
 
 ## The MethodExecutionTag in OnException
@@ -102,7 +136,7 @@ With several aspects each aspect has its own tag, the value set in `OnExit` is s
 
 **`FlowBehavior.Return` in `OnEntry`** skips the method body:
 
-- `args.ReturnValue` is what the method returns, so it has to be a task, e.g. `args.ReturnValue = Task.FromResult(42);`.
+- `args.ReturnValue` is what the method returns, so it has to be a task, e.g. `args.ReturnValue = Task.FromResult(42);` (or `new ValueTask<int>(42)` for a method returning `ValueTask<int>`).
 - If no aspect sets it, the method returns a completed task (with the default value as result for `Task<T>`).
 
 **`FlowBehavior.Continue` in `OnException`** swallows the exception, the returned task completes successfully:

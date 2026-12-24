@@ -168,7 +168,7 @@ Derive from `OnMethodBoundaryAspect` and override any of `OnEntry`, `OnExit` and
 
 | Property | Content |
 |---|---|
-| `Instance` | the object the method is called on, `null` for static methods |
+| `Instance` | the object the method is called on, `null` for static methods, a [copy](docs/method-behavior.md#methods-of-structs) for structs |
 | `Method` | the called method as [MethodBase](https://learn.microsoft.com/dotnet/api/system.reflection.methodbase) |
 | `Arguments` | the argument values as `object[]` (can be changed, see [Changing input arguments](#changing-input-arguments)) |
 | `ReturnValue` | the return value in `OnExit` (for async methods the returned `Task`), can be overwritten |
@@ -216,7 +216,44 @@ public sealed class TransactionScopeAttribute : OnMethodBoundaryAspect
 public void Save() { /* database work isolated in the surrounding transaction */ }
 ```
 
+> [!WARNING]
+> Use this aspect for synchronous methods only. `OnExit` of an `async` method runs when the task is returned, so the transaction would be committed **before** the work is done, also if the work fails later. Create the `TransactionScope` inside an `async` method instead, with `TransactionScopeAsyncFlowOption.Enabled`. Iterator methods have the same problem: the transaction would be committed before the first element is produced.
+
 Each aspect has its own `MethodExecutionTag`, even if several aspects are applied to the same method: an aspect that did not set the tag sees `null`. For async methods read the [note on the tag](docs/async-methods.md#the-methodexecutiontag-in-onexception), `OnException` can run at the same time as `OnExit`.
+
+### Using a logger or other services in an aspect
+
+An aspect is an attribute, so a dependency injection container cannot pass services to its constructor. There are two ways to get a service:
+
+**From the object the method is called on.** This also works for scoped services, because the object got them from the container:
+
+```csharp
+public interface IHasLogger
+{
+    ILogger Logger { get; }
+}
+
+public sealed class LogErrorsAttribute : OnMethodBoundaryAspect
+{
+    public override void OnException(MethodExecutionArgs args)
+    {
+        if (args.Instance is IHasLogger source)
+            source.Logger.LogError(args.Exception, "{Method} failed", args.Method.Name);
+    }
+}
+
+public class OrderService : IHasLogger
+{
+    public OrderService(ILogger<OrderService> logger) => Logger = logger;
+
+    public ILogger Logger { get; }
+
+    [LogErrors]
+    public void PlaceOrder() { }
+}
+```
+
+**From a static property** which is set once at the start of the application, e.g. `Services.LoggerFactory = app.Services.GetRequiredService<ILoggerFactory>();`. It also works for static methods, but only for singletons. Woven methods that run before the property is set find `null` there.
 
 ## Applying aspects
 
@@ -368,13 +405,15 @@ If no aspect sets `args.ReturnValue`, the method returns the default value of it
 Details: [several aspects, `ref` returns](docs/method-behavior.md#skipping-the-method-or-swallowing-exceptions) and [async methods](docs/async-methods.md#flowbehavior-in-async-methods).
 
 ```csharp
+// for synchronous, not generic methods with one parameter
 public sealed class CacheAttribute : OnMethodBoundaryAspect
 {
-    private static readonly ConcurrentDictionary<string, object> Cache = new ConcurrentDictionary<string, object>();
+    private static readonly ConcurrentDictionary<object, object> Cache = new ConcurrentDictionary<object, object>();
 
     public override void OnEntry(MethodExecutionArgs args)
     {
-        var key = args.Method.Name + string.Join(",", args.Arguments);
+        // the method and the instance belong to the key, otherwise other methods get the cached value as well
+        var key = (args.Method, args.Instance, args.Arguments[0]);
         if (Cache.TryGetValue(key, out var cached))
         {
             args.ReturnValue = cached;
@@ -385,10 +424,15 @@ public sealed class CacheAttribute : OnMethodBoundaryAspect
 
     public override void OnExit(MethodExecutionArgs args)
     {
-        Cache[(string)args.MethodExecutionTag] = args.ReturnValue;
+        Cache[args.MethodExecutionTag] = args.ReturnValue;
     }
 }
+
+[Cache]
+public string LoadName(int id) { /* slow */ }   // the body runs once per object and id
 ```
+
+The example shows the principle: it never removes an entry, so the cache keeps growing and keeps the objects alive.
 
 ## Async methods
 
@@ -404,6 +448,8 @@ public override void OnExit(MethodExecutionArgs args)
 }
 ```
 
+A `ValueTask` is not a `Task`: for methods returning `ValueTask` or `ValueTask<T>` this code does nothing, see [how to continue a ValueTask](docs/async-methods.md#valuetask).
+
 The page [Async methods](docs/async-methods.md) has the details: the exact order of the calls, replacing the returned task, `FlowBehavior` in async methods, the `MethodExecutionTag` when `OnExit` and `OnException` run at the same time, and task-like types such as `UniTask`.
 
 ## Limitations
@@ -414,6 +460,7 @@ The page [Async methods](docs/async-methods.md) has the details: the exact order
 - **The aspect instance keeps no data between calls,** see [Aspect instances](docs/performance.md#aspect-instances).
 - **Async and iterator methods have a different timing,** see [When the aspect methods are called](#when-the-aspect-methods-are-called). Task-like types with an own builder (e.g. `UniTask`) cannot use `OnException`.
 - **Methods compiled with runtime-async (.NET 11) are not woven yet,** see the [workarounds](docs/async-methods.md#runtime-async-methods-net-11).
+- **Native AOT is not tested.** Trimming (`PublishTrimmed`) worked in a manual test on .NET 10. The weaving is done before both steps and needs no code generation at runtime; what the code of your aspects does with reflection has to be compatible as well.
 - **Ref structs and pointers** are `null` in `args`, see [Ref structs](docs/ref-structs.md).
 - **Aspects are analyzed when the project that uses them is built:** rebuild it after changing an aspect that lives in another assembly, see [Performance](docs/performance.md).
 
