@@ -23,5 +23,6 @@ updates:
     directories:
       - /Samples/HelloWorld_NetCore
       - /Samples/HelloWorld_NetFramework
+      - /Samples/LoggingAsync_NetCore
     schedule:
       interval: monthly

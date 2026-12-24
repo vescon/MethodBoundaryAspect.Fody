@@ -130,6 +130,8 @@ jobs:
         dotnet build Samples\HelloWorld_NetCore\HelloWorld_NetCore.sln --configuration Release
         dotnet run --project Samples\HelloWorld_NetCore\HelloWorld_NetCore --configuration Release --no-build
         if ($LASTEXITCODE -ne 0) { throw 'The .NET sample failed.' }
+        dotnet run --project Samples\LoggingAsync_NetCore --configuration Release
+        if ($LASTEXITCODE -ne 0) { throw 'The logging sample failed.' }
         $msbuild = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -requires Microsoft.Component.MSBuild -find MSBuild\**\Bin\MSBuild.exe | Select-Object -First 1
         if (-not $msbuild) { throw 'MSBuild of Visual Studio was not found.' }
         & $msbuild Samples\HelloWorld_NetFramework\HelloWorld_NetFramework.sln -restore -p:Configuration=Release -v:minimal
