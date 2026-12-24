@@ -40,4 +40,5 @@ An invalid setup fails the build with a message that names the aspect, the metho
 
 - an invalid regular expression in a filter (`Aspect '...' has an invalid regular expression in ...`), or one that takes longer than 30 seconds to match (`Aspect '...' needs too long to match ...`)
 - two different aspects of a method with the same order index, or an index for only some of them: `Method '...' could not be woven: ...`
+- `A different copy of assembly 'MethodBoundaryAspect.Fody' is already loaded`: a running build process uses another version of the weaver, see [Troubleshooting](../README.md#the-build-fails-after-changing-the-version-of-the-package)
 - an invalid value in `FodyWeavers.xml`, see the [Configuration reference](configuration.md)

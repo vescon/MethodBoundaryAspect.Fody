@@ -435,6 +435,17 @@ The page [Performance](docs/performance.md) describes what the weaver optimizes 
 6. Rebuild the project and read the build output: the weaver writes [warnings](docs/build-warnings.md) for what it leaves as it is.
 7. Look at the built assembly with a decompiler (IL view): a woven method creates the aspect and calls it, its original body is in the private method `$_executor_<Name>`.
 
+### The build fails after changing the version of the package
+
+The error is `Could not load file or assembly 'MethodBoundaryAspect.Fody, ...'. A different copy of assembly 'MethodBoundaryAspect.Fody' is already loaded` (or `Assembly with same name is already loaded`): a build process that is still running has loaded the other version of the weaver. This also happens if two projects use different versions. Stop the build processes and rebuild (close Visual Studio, if it was used for the build):
+
+```
+dotnet build-server shutdown
+dotnet build --no-incremental
+```
+
+**Do not skip the rebuild:** without it a later build can succeed although the aspects are not woven.
+
 ### The fields of my aspect are empty or reset in every call
 
 An aspect is created for every call (an aspect without state is created once and shared by all calls), so instance fields do not keep values between the calls. Keep the data of a call in `args.MethodExecutionTag`, and shared data in a `static` field (thread safe, the calls can run concurrently).
