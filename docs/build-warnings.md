@@ -34,6 +34,16 @@ The weaver writes a build warning instead of failing if it leaves something as i
 | `Aspect '...' configured in DisableExecutionArgsOptimization/DisableAspectInstanceReuse ... was not found` | the aspect named in `FodyWeavers.xml` is not applied to any woven method | use the full type name, or remove the entry |
 | `Unknown setting '...' in FodyWeavers.xml is ignored` | a typo in the `MethodBoundaryAspect` element (e.g. `SupressRefStructWarnings`) | see the [Configuration reference](configuration.md) |
 
+## Warnings as errors
+
+The warnings of the weaver have no warning code, so they cannot be switched off with `NoWarn`. Whether they fail the build depends on how warnings are treated as errors and on the Fody version (tested with Fody 6.7.0, which the package brings along, and 6.9.3):
+
+| Setting | Fody 6.7.0 | Fody 6.9.3 |
+|---|---|---|
+| `<TreatWarningsAsErrors>true</TreatWarningsAsErrors>` in the project | stays a warning | error |
+| `<MSBuildTreatWarningsAsErrors>true</MSBuildTreatWarningsAsErrors>` in the project | error | error |
+| `dotnet build -warnaserror` | error | error |
+
 ## Errors
 
 An invalid setup fails the build with a message that names the aspect, the method or the setting:

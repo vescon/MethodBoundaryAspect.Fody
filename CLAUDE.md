@@ -14,12 +14,12 @@ Read the README first: it is the user-facing description of what the weaver does
 |---|---|
 | `README.md` | introduction, quickstart, writing and applying aspects, changing the method behavior, limitations, troubleshooting |
 | `docs/applying-aspects.md` | filters (names and visibilities the filters see), `[Conditional]` aspects, order and inheritance of several aspects, `[AspectOrderIndex]` |
-| `docs/method-behavior.md` | the executor method, exceptions of the aspect, `ref` returns, changed arguments, `FlowBehavior` edge cases |
+| `docs/method-behavior.md` | the executor method, exceptions of the aspect, methods of structs, `ref` returns, changed arguments, `FlowBehavior` edge cases |
 | `docs/async-methods.md` | timing of the calls, the tag in `OnException`, `FlowBehavior`, task-like types, runtime-async (.NET 11) |
 | `docs/ref-structs.md` | `Span<T>` and pointers (`null` in `args`) |
 | `docs/performance.md` | the optimizations (`ExecutionArgsUsageAnalyzer`, shared aspect instances, method infos), benchmark tables |
 | `docs/configuration.md` | the settings of `FodyWeavers.xml` (schema: `src/MethodBoundaryAspect.Fody/MethodBoundaryAspect.Fody.xcf`) |
-| `docs/build-warnings.md` | every warning and error of the weaver |
+| `docs/build-warnings.md` | every warning and error of the weaver, when a warning fails the build (depends on the Fody version, update the table with Fody) |
 | `docs/upgrading-to-version-3.md` | breaking changes of version 3, obsolete APIs, what is planned for version 4 |
 | `CHANGELOG.md` | changes per release; the top section "x.y.z (not released yet)" collects the next release; "Planned for version 4" lists the announced breaking changes |
 | `CONTRIBUTING.md`, `SECURITY.md` | how to build and test and what a change needs; reporting vulnerabilities |

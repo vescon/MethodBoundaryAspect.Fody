@@ -27,7 +27,7 @@ The section 3.7.0 of the [CHANGELOG](../CHANGELOG.md) has a table with a risk ra
 - **`FlowBehavior` is reset before `OnException`.** `Continue` set in `OnEntry` no longer makes the method swallow a later exception.
 - **`args.Arguments` in `OnExit` and `OnException`** hold the values of `ref` and `out` arguments after the call.
 - **Skipped or swallowed methods** return a completed task (`Task`, `Task<T>`) and the default value instead of `null`; a `ref` returning method throws a `NotSupportedException` then.
-- **New build warnings and errors** which can fail a build with `TreatWarningsAsErrors`, see [Build warnings and errors](build-warnings.md):
+- **New build warnings and errors.** The warnings can fail a build that treats warnings as errors, see [Warnings as errors](build-warnings.md#warnings-as-errors). All of them are listed in [Build warnings and errors](build-warnings.md):
   - unknown settings in `FodyWeavers.xml`
   - an aspect applied where it is ignored: a constructor, finalizer, field, event, parameter, return value or the module, an abstract, interface or `extern` method, a local function or lambda, a type without any method body
   - a method compiled with runtime-async
