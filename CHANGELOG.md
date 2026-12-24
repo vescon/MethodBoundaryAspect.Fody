@@ -5,7 +5,7 @@ listed as well). The migration from version 2 is described in the
 [upgrade guide](docs/upgrading-to-version-3.md). Versions are created from the Git tags, see the
 [releases on GitHub](https://github.com/vescon/MethodBoundaryAspect.Fody/releases).
 
-## 3.8.0 (not released yet)
+## 3.8.0
 
 - **A build warning for an aspect on a local function or a lambda** (`[Log] int Local() => ...`, `[Log] (int x) => ...`). They are not woven, the aspect was ignored silently. Remove the attribute or move the code to a method; the warning can fail a build that treats warnings as errors, see [Warnings as errors](docs/build-warnings.md#warnings-as-errors).
 - **A build warning for an aspect on a finalizer, and on an interface, abstract class, delegate or enum without any method body** (`[Log] interface IService { void Run(); }`). Nothing is woven there (aspects are not inherited by the implementing classes), the aspect was ignored silently. A type with a method body (a default interface method, a method of a nested class) is woven as before, without warning.
