@@ -11,7 +11,10 @@ The section [Applying aspects](../README.md#applying-aspects) of the README show
 Aspects can be narrowed down with regular expressions (also an aspect applied directly to a method), which are matched against the namespace, the type name and the method name:
 
 ```csharp
-[assembly: Log(NamespaceFilter = @"^MyApp\.Services", TypeNameFilter = "Service$", MethodNameFilter = "^(?!get_|set_)")]
+[assembly: Log(
+    NamespaceFilter = @"^MyApp\.Services",
+    TypeNameFilter = "Service$",
+    MethodNameFilter = "^(?!get_|set_)")]
 ```
 
 The regular expressions are not anchored and case sensitive: `"Service"` also matches `OrderServiceFactory`, use `^Service$` for the exact name. A filter that takes longer than 30 seconds to match fails the build.
@@ -34,13 +37,18 @@ So for an explicit interface implementation `^Dispose$` does not match, `Attribu
 `AttributeTargetMemberAttributes` restricts the visibility of the methods (by default methods of any visibility are woven, `MulticastAttributes.AnyVisibility`). Methods of other visibilities are not rewritten at all. E.g. only public methods (and public property accessors):
 
 ```csharp
-[assembly: Log(AttributeTargetMemberAttributes = MulticastAttributes.Public)]
+[assembly: Log(
+    AttributeTargetMemberAttributes =
+        MulticastAttributes.Public)]
 ```
 
 or only public and internal methods:
 
 ```csharp
-[assembly: Log(AttributeTargetMemberAttributes = MulticastAttributes.Public | MulticastAttributes.Internal)]
+[assembly: Log(
+    AttributeTargetMemberAttributes =
+        MulticastAttributes.Public |
+        MulticastAttributes.Internal)]
 ```
 
 The filter is applied to the visibility of the method itself, so a public method of an internal class is public as well. The values map to the C# keywords like this:
@@ -69,7 +77,8 @@ public class TracingAttribute : OnMethodBoundaryAspect
     public override void OnEntry(MethodExecutionArgs args) { /* ... */ }
 }
 
-[Tracing] // in a Release build the compiler removes this attribute
+// in a Release build the compiler removes this attribute
+[Tracing]
 public void DoWork() { }
 ```
 
@@ -99,11 +108,11 @@ Apply the aspect to the derived class or the override as well.
 - An aspect applied on several levels runs once per application: with `[Log]` on the class and on one of its methods, that method calls `Log` twice. Remove the attribute from the method to call it once.
 - The same aspect can be applied twice to one member (e.g. with different arguments) only if the aspect class has `[AttributeUsage(AllowMultiple = true)]`; the compiler rejects it otherwise.
 
-**Explicit order.** Use `[AspectOrderIndex]` on the assembly, class or method:
+**Explicit order.** Use `[AspectOrderIndex]` on the assembly, class, property, accessor or method:
 
 - The lower index runs `OnEntry` first.
-- A method level index overrides a class level index, which overrides an assembly level index. For a nested class the index of the closest class that has one wins.
-- If one aspect of a method has an index, all aspects of the method need an index (on a property not the aspects with `[AspectSkipProperties(true)]`, they are not woven there).
+- A method level index (also of a property or accessor) overrides a class level index, which overrides an assembly level index. For a nested class the index of the closest class that has one wins.
+- If one aspect of a method has an index, all woven aspects of the method need an index. Aspects which are not woven need none: those with `[AspectSkipProperties(true)]` on a property, and those that override no aspect method.
 - Two different aspects must not have the same index (the same aspect applied on several levels shares its index).
 
 ```csharp
@@ -112,8 +121,14 @@ Apply the aspect to the derived class or the override as well.
 public class OrderService
 {
     [Log, TransactionScope]
-    public void PlaceOrder() { }  // TransactionScope.OnEntry, Log.OnEntry, body, Log.OnExit, TransactionScope.OnExit
+    public void PlaceOrder() { }
 }
+
+// TransactionScope.OnEntry
+//   Log.OnEntry
+//     method body
+//   Log.OnExit
+// TransactionScope.OnExit
 ```
 
 `[ProvideAspectRole]`, `[AspectRoleDependency]` and `OnMethodBoundaryAspect.CompileTimeValidate` are obsolete and will be removed in version 4, see [Obsolete in version 3](upgrading-to-version-3.md#obsolete-in-version-3).

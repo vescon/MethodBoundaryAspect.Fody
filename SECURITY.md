@@ -8,7 +8,7 @@ The latest release of version 3 gets fixes. Version 2 is not maintained anymore,
 ## Reporting a vulnerability
 
 Please do not open a public issue for a vulnerability. Use the private reporting of GitHub: open the
-[Security tab](https://github.com/vescon/MethodBoundaryAspect.Fody/security) of the repository and choose "Report a vulnerability".
+["Security and quality" page](https://github.com/vescon/MethodBoundaryAspect.Fody/security) of the repository and choose "Report a vulnerability".
 
 Describe what you found and how to reproduce it. You get an answer as soon as possible; a fix is released as a new version
 of the NuGet package.

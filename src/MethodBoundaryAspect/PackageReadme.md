@@ -62,7 +62,7 @@ All three aspect methods get a `MethodExecutionArgs` with the information of the
 
 | Property | Content |
 |---|---|
-| `Instance` | the object the method is called on, `null` for static methods |
+| `Instance` | the object the method is called on, `null` for static methods, a copy for structs |
 | `Method` | the called method as `MethodBase` |
 | `Arguments` | the argument values (can be changed with `[AllowChangingInputArguments]` on the aspect) |
 | `ReturnValue` | the return value in `OnExit`, can be overwritten |
@@ -72,10 +72,12 @@ All three aspect methods get a `MethodExecutionArgs` with the information of the
 
 - **Select the methods** with `[DisableWeaving]`, regular expression filters for namespace, type and method name, and the visibility of the methods (`AttributeTargetMemberAttributes`).
 - **Combine aspects** on one method and order them with `[AspectOrderIndex]`.
-- **Async methods** are supported: `OnEntry` runs when the method is called, `OnExit` when it returns its `Task` (`args.ReturnValue` is that task, the work may not be finished), `OnException` when the asynchronous work fails.
+- **Async methods** are supported: `OnEntry` runs when the method is called, `OnExit` when it returns its `Task` (`args.ReturnValue` is that task, the work may not be finished), `OnException` when the asynchronous work fails. A `ValueTask` is not a `Task`, see [how to continue it](https://github.com/vescon/MethodBoundaryAspect.Fody/blob/master/docs/async-methods.md#valuetask).
 - **Low overhead:** the weaver only provides the `MethodExecutionArgs` properties your aspects use, and creates aspects without state once instead of for every call.
 
 ## Documentation
+
+New to aspects? The [wiki](https://github.com/vescon/MethodBoundaryAspect.Fody/wiki) has a step by step introduction, recipes to copy and an FAQ.
 
 The complete documentation is the [README on GitHub](https://github.com/vescon/MethodBoundaryAspect.Fody#readme) and the pages in its [docs folder](https://github.com/vescon/MethodBoundaryAspect.Fody/tree/master/docs):
 
@@ -84,6 +86,6 @@ The complete documentation is the [README on GitHub](https://github.com/vescon/M
 - [Limitations](https://github.com/vescon/MethodBoundaryAspect.Fody#limitations), [Performance](https://github.com/vescon/MethodBoundaryAspect.Fody/blob/master/docs/performance.md) and the [Configuration reference](https://github.com/vescon/MethodBoundaryAspect.Fody/blob/master/docs/configuration.md)
 - [Troubleshooting](https://github.com/vescon/MethodBoundaryAspect.Fody#troubleshooting) (aspect not called, fields reset, `null` properties)
 - [Upgrading to version 3](https://github.com/vescon/MethodBoundaryAspect.Fody/blob/master/docs/upgrading-to-version-3.md) and the [Changelog](https://github.com/vescon/MethodBoundaryAspect.Fody/blob/master/CHANGELOG.md)
-- Complete sample projects: [.NET](https://github.com/vescon/MethodBoundaryAspect.Fody/tree/master/Samples/HelloWorld_NetCore) and [.NET Framework](https://github.com/vescon/MethodBoundaryAspect.Fody/tree/master/Samples/HelloWorld_NetFramework)
+- Complete sample projects: [logging with `ILogger`, sync and async](https://github.com/vescon/MethodBoundaryAspect.Fody/tree/master/Samples/LoggingAsync_NetCore), [Hello World for .NET](https://github.com/vescon/MethodBoundaryAspect.Fody/tree/master/Samples/HelloWorld_NetCore) and [.NET Framework](https://github.com/vescon/MethodBoundaryAspect.Fody/tree/master/Samples/HelloWorld_NetFramework)
 
 Questions and bug reports: [GitHub issues](https://github.com/vescon/MethodBoundaryAspect.Fody/issues). MIT license.

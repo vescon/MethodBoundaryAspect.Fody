@@ -3,3 +3,6 @@ contact_links:
   - name: Documentation and troubleshooting
     url: https://github.com/vescon/MethodBoundaryAspect.Fody#troubleshooting
     about: Check "My aspect is not called" and the build warnings first.
+  - name: Wiki
+    url: https://github.com/vescon/MethodBoundaryAspect.Fody/wiki
+    about: Step by step introduction, recipes and an FAQ.

@@ -4,16 +4,16 @@
 
 The aspect calls are woven into the IL at build time, so there is no reflection and no proxy at runtime. On top of that the weaver avoids work wherever it can prove that an aspect doesn't need it:
 
-| Optimization | What it saves | Opt-out |
-|---|---|---|
-| [Only the `MethodExecutionArgs` properties that the aspects use are provided](#providing-only-what-is-used) | creating and boxing the arguments array, boxing the return value (and reading it back), setting the instance, looking up the method | `DisableExecutionArgsOptimization` |
-| [Aspects without state are created once](#aspect-instances) | the allocation of the aspect on every call | `DisableAspectInstanceReuse` |
-| [The method info is loaded once](#method-info-of-argsmethod) | the reflection call that resolves `args.Method`, on every call | - |
-| Only the aspect methods you override are called | calls of empty base methods, and the `try`/`catch` for `OnException` if no aspect overrides it | - |
-| The original body runs in a method marked `AggressiveInlining` | the JIT can inline it again, so there is usually no additional stack frame | - |
-| `MethodExecutionTag` is only saved and restored with several aspects on a method, and only if one of them uses the tag | a local variable and two assignments per aspect | `DisableExecutionArgsOptimization` |
-| `FlowBehavior` is only checked after the calls of an aspect which sets it | the checks after `OnEntry` and `OnException` | `DisableExecutionArgsOptimization` |
-| Async methods get no wrapper method | no additional call level, the aspect state lives in the compiler-generated state machine | - |
+- **[Only the `MethodExecutionArgs` properties that the aspects use are provided](#providing-only-what-is-used).** Saves creating and boxing the arguments array, boxing the return value (and reading it back), setting the instance and looking up the method. ①
+- **[Aspects without state are created once](#aspect-instances).** Saves the allocation of the aspect on every call. ②
+- **[The method info is loaded once](#method-info-of-argsmethod).** Saves the reflection call that resolves `args.Method` on every call.
+- **Only the aspect methods you override are called.** Saves calls of empty base methods, and the `try`/`catch` for `OnException` if no aspect overrides it.
+- **The original body runs in a method marked `AggressiveInlining`.** The JIT can inline it again, so there is usually no additional stack frame.
+- **`MethodExecutionTag` is only saved and restored** with several aspects on a method, and only if one of them uses the tag. ①
+- **`FlowBehavior` is only checked** after the calls of an aspect which sets it. ①
+- **Async methods get no wrapper method.** The aspect state lives in the compiler-generated state machine.
+
+Opt-out in the [configuration](configuration.md): ① `DisableExecutionArgsOptimization`, ② `DisableAspectInstanceReuse`.
 
 What an aspect costs with and without these optimizations: [Measured overhead](#measured-overhead).
 
@@ -23,7 +23,7 @@ Filling all `MethodExecutionArgs` properties on every call costs time and memory
 
 | Not used by any aspect of the method | Not done at runtime |
 |---|---|
-| `args.Arguments` (read) | the arguments array is not created, the arguments are not boxed. Still done for `[AllowChangingInputArguments]` aspects |
+| `args.Arguments` (read) | the arguments array is not created, the arguments are not boxed. Still done for aspects that change arguments |
 | `args.ReturnValue` (read or write) | the return value is not boxed into `args.ReturnValue` before `OnExit` |
 | `args.ReturnValue` (write) | the return value is not read back (unboxed) from `args.ReturnValue` after the aspect calls |
 | `args.Method` | the `MethodBase` is not looked up |
@@ -89,14 +89,21 @@ The tables show the overhead of an aspect with `OnEntry` and `OnExit` compared t
 
 The call without an aspect takes 20.9 ns and allocates nothing (default job of BenchmarkDotNet):
 
-| Aspect | Static method: time | Static method: allocated | Open generic method: time | Open generic method: allocated |
-|---|---:|---:|---:|---:|
-| uses no property | +1.9 ns | 72 B | +1.9 ns | 72 B |
-| uses no property, created for every call (`DisableAspectInstanceReuse`) | +0.0 ns | 0 B | - | - |
-| uses `args.Method` | +3.1 ns | 72 B | - | - |
-| all properties provided (`DisableExecutionArgsOptimization`) | +10.2 ns | 152 B | +7.5 ns | 128 B |
+| Static method | Time | Allocated |
+|---|---:|---:|
+| uses no property | +1.9 ns | 72 B |
+| no property, a new aspect per call ② | +0.0 ns | 0 B |
+| uses `args.Method` | +3.1 ns | 72 B |
+| all properties provided ① | +10.2 ns | 152 B |
 
-The row "created for every call" is faster than the shared aspect because the benchmark aspect does nothing: the .NET 10 JIT then removes all allocations of the call (escape analysis: the aspect, the `MethodExecutionArgs` and the arguments array stay on the stack). The numbers of that row only apply to such empty aspects.
+| Open generic method | Time | Allocated |
+|---|---:|---:|
+| uses no property | +1.9 ns | 72 B |
+| all properties provided ① | +7.5 ns | 128 B |
+
+① with `DisableExecutionArgsOptimization`, ② with `DisableAspectInstanceReuse`
+
+The row "a new aspect per call" is faster than the shared aspect because the benchmark aspect does nothing: the .NET 10 JIT then removes all allocations of the call (escape analysis: the aspect, the `MethodExecutionArgs` and the arguments array stay on the stack). The numbers of that row only apply to such empty aspects.
 
 Several aspects and async methods (the async call without an aspect takes 26.9 ns). The weaver only emits the code for `MethodExecutionTag` and `FlowBehavior` if an aspect uses them:
 
@@ -111,12 +118,17 @@ Several aspects and async methods (the async call without an aspect takes 26.9 n
 
 A short run (`--job short`), less exact than the default job above, so the two runtimes are not comparable by these tables. The generic call without an aspect allocates 24 B here:
 
-| Aspect | Static method: time | Static method: allocated | Open generic method: time | Open generic method: allocated |
-|---|---:|---:|---:|---:|
-| uses no property | +2.8 ns | 72 B | +4.8 ns | 96 B |
-| uses no property, created for every call (`DisableAspectInstanceReuse`) | +3.3 ns | 120 B | - | - |
-| uses `args.Method` | +4.1 ns | 72 B | - | - |
-| all properties provided (`DisableExecutionArgsOptimization`) | +10.9 ns | 152 B | +9.6 ns | 128 B |
+| Static method | Time | Allocated |
+|---|---:|---:|
+| uses no property | +2.8 ns | 72 B |
+| no property, a new aspect per call ② | +3.3 ns | 120 B |
+| uses `args.Method` | +4.1 ns | 72 B |
+| all properties provided ① | +10.9 ns | 152 B |
+
+| Open generic method | Time | Allocated |
+|---|---:|---:|
+| uses no property | +4.8 ns | 96 B |
+| all properties provided ① | +9.6 ns | 128 B |
 
 ### Running the benchmark
 

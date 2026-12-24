@@ -36,7 +36,7 @@ Continue the returned task in `OnExit`:
 public override void OnExit(MethodExecutionArgs args)
 {
     if (args.ReturnValue is Task task)
-        task.ContinueWith(t => Console.WriteLine("Asynchronous work finished"));
+        task.ContinueWith(t => Console.WriteLine("finished"));
 }
 ```
 
@@ -52,7 +52,9 @@ public sealed class HandleExceptionAttribute : OnMethodBoundaryAspect
         if (args.ReturnValue is Task<string> task)
         {
             args.ReturnValue = task.ContinueWith(t =>
-                t.IsFaulted ? "An error happened: " + t.Exception.InnerException.Message : t.Result);
+                t.IsFaulted
+                    ? "An error happened: " + t.Exception.InnerException.Message
+                    : t.Result);
         }
     }
 }
@@ -78,7 +80,8 @@ public sealed class FinishedAttribute : OnMethodBoundaryAspect
     {
         switch (args.ReturnValue)
         {
-            case Task task:                       // also Task<T>
+            // also Task<T>
+            case Task task:
                 Continue(task);
                 break;
             case ValueTask valueTask:
@@ -86,7 +89,8 @@ public sealed class FinishedAttribute : OnMethodBoundaryAspect
                 Continue(work);
                 args.ReturnValue = new ValueTask(work);
                 break;
-            case ValueTask<int> valueTaskOfInt:   // one case for each result type
+            // one case for each result type
+            case ValueTask<int> valueTaskOfInt:
                 var workOfInt = valueTaskOfInt.AsTask();
                 Continue(workOfInt);
                 args.ReturnValue = new ValueTask<int>(workOfInt);
@@ -95,7 +99,7 @@ public sealed class FinishedAttribute : OnMethodBoundaryAspect
     }
 
     private static void Continue(Task task) =>
-        task.ContinueWith(t => Console.WriteLine("Asynchronous work finished: " + t.Status));
+        task.ContinueWith(t => Console.WriteLine("finished: " + t.Status));
 }
 ```
 

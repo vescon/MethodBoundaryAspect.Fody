@@ -39,6 +39,7 @@ Logging, timing, transactions or exception handling are repeated in many methods
 - [Limitations](#limitations)
 - [Performance](#performance)
 - [Troubleshooting](#troubleshooting)
+- [Wiki](https://github.com/vescon/MethodBoundaryAspect.Fody/wiki): step by step introduction, recipes, FAQ
 - [More documentation](#more-documentation): async methods, ref structs, performance, configuration, build warnings, upgrading
 - [Contributing](#contributing)
 
@@ -102,18 +103,18 @@ Aspects are often shared by several projects. Put them into a library that refer
 
 ## At a glance
 
-| I want to | Use |
-|---|---|
-| log a call and its arguments | `OnEntry` with `args.Method` and `args.Arguments` |
-| log or change the result | `OnExit` with `args.ReturnValue`, see [Changing return values](#changing-return-values) |
-| measure the time | start a `Stopwatch` in `OnEntry`, keep it in `args.MethodExecutionTag`, read it in `OnExit`, see [MethodExecutionTag](#passing-data-between-the-aspect-methods-methodexecutiontag) |
-| log or wrap an exception | `OnException` with `args.Exception` |
-| swallow an exception | `args.FlowBehavior = FlowBehavior.Continue` in `OnException`, see [FlowBehavior](#skipping-the-method-or-swallowing-exceptions-flowbehavior) |
-| skip the method, e.g. return a cached value | `args.ReturnValue = ...` and `args.FlowBehavior = FlowBehavior.Return` in `OnEntry` |
-| change the arguments | the elements of `args.Arguments` in `OnEntry` and `[AllowChangingInputArguments]` on the aspect, see [Changing input arguments](#changing-input-arguments) |
-| run code when an async method has finished | continue the task in `args.ReturnValue` in `OnExit`, see [Async methods](#async-methods) |
-| apply an aspect to many methods | put it on the class or the assembly, see [Applying aspects](#applying-aspects) |
-| leave a method out | `[DisableWeaving]`, see [Excluding methods](#excluding-methods-disableweaving) |
+- **Log a call and its arguments:** `OnEntry` with `args.Method` and `args.Arguments`
+- **Log or change the result:** `OnExit` with `args.ReturnValue`, see [Changing return values](#changing-return-values)
+- **Measure the time:** start a `Stopwatch` in `OnEntry`, keep it in `args.MethodExecutionTag`, read it in `OnExit`, see [MethodExecutionTag](#passing-data-between-the-aspect-methods-methodexecutiontag)
+- **Log or wrap an exception:** `OnException` with `args.Exception`
+- **Swallow an exception:** `FlowBehavior.Continue` in `OnException`, see [FlowBehavior](#skipping-the-method-or-swallowing-exceptions-flowbehavior)
+- **Skip the method,** e.g. return a cached value: set `args.ReturnValue` and `FlowBehavior.Return` in `OnEntry`
+- **Change the arguments:** the elements of `args.Arguments` in `OnEntry`, see [Changing input arguments](#changing-input-arguments)
+- **Run code when an async method has finished:** continue the task in `args.ReturnValue` in `OnExit`, see [Async methods](#async-methods)
+- **Apply an aspect to many methods:** put it on the class or the assembly, see [Applying aspects](#applying-aspects)
+- **Leave a method out:** `[DisableWeaving]`, see [Excluding methods](#excluding-methods-disableweaving)
+
+Complete aspects to copy (logging, timing, caching, transactions, validation, ...) are in the [recipes of the wiki](https://github.com/vescon/MethodBoundaryAspect.Fody/wiki/Recipes).
 
 ## Three things to know first
 
@@ -129,7 +130,8 @@ When the project is built, Fody runs the weaver on the compiled assembly. For ev
 ```csharp
 public int Add(int a, int b)
 {
-    var aspect = new LogAttribute();           // or a shared instance, see below
+    // or a shared instance, see below
+    var aspect = new LogAttribute();
     var args = new MethodExecutionArgs
     {
         Instance = this,
@@ -141,9 +143,11 @@ public int Add(int a, int b)
     int result;
     try
     {
-        result = $_executor_Add(a, b);         // the original method body
+        // the original method body
+        result = $_executor_Add(a, b);
     }
-    catch (Exception ex)                       // only woven if the aspect overrides OnException
+    // only woven if the aspect overrides OnException
+    catch (Exception ex)
     {
         args.Exception = ex;
         aspect.OnException(args);
@@ -169,23 +173,21 @@ Details: [the woven method](docs/method-behavior.md). Async methods are woven di
 
 Derive from `OnMethodBoundaryAspect` and override any of `OnEntry`, `OnExit` and `OnException`. All three get the same [MethodExecutionArgs](src/MethodBoundaryAspect/Attributes/MethodExecutionArgs.cs) instance per call (`OnException` of an async method gets [its own](docs/async-methods.md#the-args-of-onexception)):
 
-| Property | Content |
-|---|---|
-| `Instance` | the object the method is called on, `null` for static methods, a [copy](docs/method-behavior.md#methods-of-structs) for structs |
-| `Method` | the called method as [MethodBase](https://learn.microsoft.com/dotnet/api/system.reflection.methodbase) |
-| `Arguments` | the argument values as `object[]` (can be changed, see [Changing input arguments](#changing-input-arguments)) |
-| `ReturnValue` | the return value in `OnExit` (for async methods the returned `Task`), can be overwritten |
-| `Exception` | the thrown exception in `OnException` |
-| `FlowBehavior` | controls what happens after the aspect method, see [FlowBehavior](#skipping-the-method-or-swallowing-exceptions-flowbehavior) |
-| `MethodExecutionTag` | any object you want to pass from `OnEntry` to `OnExit`/`OnException` of the same call |
+- **`Instance`**: the object the method is called on, `null` for static methods, a [copy](docs/method-behavior.md#methods-of-structs) for structs
+- **`Method`**: the called method as [MethodBase](https://learn.microsoft.com/dotnet/api/system.reflection.methodbase)
+- **`Arguments`**: the argument values as `object[]` (can be changed, see [Changing input arguments](#changing-input-arguments))
+- **`ReturnValue`**: the return value in `OnExit` (for async methods the returned `Task`), can be overwritten
+- **`Exception`**: the thrown exception in `OnException`
+- **`FlowBehavior`**: controls what happens after the aspect method, see [FlowBehavior](#skipping-the-method-or-swallowing-exceptions-flowbehavior)
+- **`MethodExecutionTag`**: any object you want to pass from `OnEntry` to `OnExit`/`OnException` of the same call
 
 ### When the aspect methods are called
 
-| | Synchronous method | Async method |
+| | Normal method | Async method |
 |---|---|---|
-| `OnEntry` | before the method body | when the method is called |
-| `OnExit` | after the method body completed successfully (**not** after an exception) | when the method returns its `Task` to the caller, usually before the asynchronous work is done, also if it fails later |
-| `OnException` | when the method body throws | when the asynchronous work fails, possibly long after `OnExit` |
+| `OnEntry` | before the body | when it is called |
+| `OnExit` | after the body, **not** after an exception | when it returns its `Task`: usually before the work is done, also if it fails later |
+| `OnException` | when the body throws | when the work fails, maybe long after `OnExit` |
 
 Iterator methods (`yield return`, also `async IAsyncEnumerable<T>`) are woven like synchronous methods: `OnEntry` and `OnExit` are called when the method returns the enumerable, before any element is produced. `OnException` is not called for exceptions thrown during the enumeration.
 
@@ -216,7 +218,10 @@ public sealed class TransactionScopeAttribute : OnMethodBoundaryAspect
 }
 
 [TransactionScope]
-public void Save() { /* database work isolated in the surrounding transaction */ }
+public void Save()
+{
+    // database work in the transaction
+}
 ```
 
 > [!WARNING]
@@ -224,61 +229,32 @@ public void Save() { /* database work isolated in the surrounding transaction */
 
 Each aspect has its own `MethodExecutionTag`, even if several aspects are applied to the same method: an aspect that did not set the tag sees `null`. For async methods read the [note on the tag](docs/async-methods.md#the-methodexecutiontag-in-onexception).
 
-### Using a logger or other services in an aspect
+### Using a logger or other services
 
-An aspect is an attribute, so a dependency injection container cannot pass services to its constructor. There are two ways to get a service:
-
-**From the object the method is called on.** This also works for scoped services, because the object got them from the container:
-
-```csharp
-public interface IHasLogger
-{
-    ILogger Logger { get; }
-}
-
-public sealed class LogErrorsAttribute : OnMethodBoundaryAspect
-{
-    public override void OnException(MethodExecutionArgs args)
-    {
-        if (args.Instance is IHasLogger source)
-            source.Logger.LogError(args.Exception, "{Method} failed", args.Method.Name);
-    }
-}
-
-public class OrderService : IHasLogger
-{
-    public OrderService(ILogger<OrderService> logger) => Logger = logger;
-
-    public ILogger Logger { get; }
-
-    [LogErrors]
-    public void PlaceOrder() { }
-}
-```
-
-**From a static property** which is set once at the start of the application, e.g. `Services.LoggerFactory = app.Services.GetRequiredService<ILoggerFactory>();`. It also works for static methods, but only for singletons. Woven methods that run before the property is set find `null` there.
+An aspect is an attribute, so a dependency injection container cannot pass services to its constructor. Get them from the object the method is called on (`args.Instance`) or from a static property, see [the recipe in the wiki](https://github.com/vescon/MethodBoundaryAspect.Fody/wiki/Recipes#using-a-logger-or-other-services).
 
 ## Applying aspects
 
 ### Methods, classes, properties and assemblies
 
 ```csharp
-[assembly: Log]                   // all methods of all types in the assembly
+// all methods of all types in the assembly
+[assembly: Log]
 
-[Log]                             // all methods of the class (and of its nested classes)
+// all methods of the class (and of its nested classes)
+[Log]
 public class OrderService
 {
-    [Log]                         // this method only
+    // this method only
+    [Log]
     public void PlaceOrder() { }
 
-    [Log]                         // getter and setter
+    // getter and setter
+    [Log]
     public string Name { get; set; }
 
-    public int Count
-    {
-        [Log] get;                    // the getter only
-        set;
-    }
+    // the getter only
+    public int Count { [Log] get; set; }
 }
 ```
 
@@ -305,13 +281,19 @@ Aspects can be generic (generic attributes need C# 11): `[Validate<int>]` weaves
 An aspect can be narrowed down with regular expressions for the namespace, the type name and the method name, and by the visibility of the methods:
 
 ```csharp
-// all methods of the services, but no property accessors
-[assembly: Log(NamespaceFilter = @"^MyApp\.Services", TypeNameFilter = "Service$", MethodNameFilter = "^(?!get_|set_)")]
+// all methods of the services,
+// but no property accessors
+[assembly: Log(
+    NamespaceFilter = @"^MyApp\.Services",
+    TypeNameFilter = "Service$",
+    MethodNameFilter = "^(?!get_|set_)")]
 ```
 
 ```csharp
 // only public methods
-[assembly: Log(AttributeTargetMemberAttributes = MulticastAttributes.Public)]
+[assembly: Log(
+    AttributeTargetMemberAttributes =
+        MulticastAttributes.Public)]
 ```
 
 - The regular expressions are not anchored and case sensitive: `"Service"` also matches `OrderServiceFactory`, use `^Service$` for the exact name.
@@ -327,7 +309,7 @@ Details: [the names the filters see, the visibility values](docs/applying-aspect
 - **Order:** `OnEntry` is called in the order assembly → class → method, and in declaration order on the same level. `OnExit` and `OnException` are called in reverse order.
 - **Aspects are not inherited** by derived classes, overrides and implementations, see [Three things to know first](#three-things-to-know-first).
 - **An aspect applied on several levels runs once per application:** with `[Log]` on the class and on one of its methods, that method calls `Log` twice.
-- **Explicit order:** use `[AspectOrderIndex]`, the lower index runs `OnEntry` first. If one aspect of a method has an index, all aspects of the method need one.
+- **Explicit order:** use `[AspectOrderIndex]` (on the assembly, class, property or method), the lower index runs `OnEntry` first. If one aspect of a method has an index, all woven aspects of the method need one.
 
 ```csharp
 [AspectOrderIndex(typeof(TransactionScopeAttribute), 1)]
@@ -335,8 +317,14 @@ Details: [the names the filters see, the visibility values](docs/applying-aspect
 public class OrderService
 {
     [Log, TransactionScope]
-    public void PlaceOrder() { }  // TransactionScope.OnEntry, Log.OnEntry, body, Log.OnExit, TransactionScope.OnExit
+    public void PlaceOrder() { }
 }
+
+// TransactionScope.OnEntry
+//   Log.OnEntry
+//     method body
+//   Log.OnExit
+// TransactionScope.OnExit
 ```
 
 Details: [order, inheritance and the rules of the order index](docs/applying-aspects.md#several-aspects-on-one-method).
@@ -352,12 +340,15 @@ public sealed class IndentAttribute : OnMethodBoundaryAspect
 {
     public override void OnExit(MethodExecutionArgs args)
     {
-        args.ReturnValue = string.Join("\n", args.ReturnValue.ToString().Split('\n').Select(line => "  " + line));
+        if (args.ReturnValue is string text)
+            args.ReturnValue = "  " + text.Replace("\n", "\n  ");
     }
 }
 
 [Indent]
-public static string GetLogs() => "Detailed Log 1\nDetailed Log 2";   // returns "  Detailed Log 1\n  Detailed Log 2"
+public static string GetLogs() => "Log 1\nLog 2";
+
+// returns "  Log 1\n  Log 2"
 ```
 
 For async methods, `args.ReturnValue` is the returned `Task` and can be replaced by a continuation, see [Async methods](docs/async-methods.md).
@@ -389,53 +380,45 @@ public sealed class InputArgumentIncrementorAttribute : OnMethodBoundaryAspect
 }
 
 [InputArgumentIncrementor(Increment = 1)]
-public static void MethodByValue(int i) => Console.WriteLine(i);     // MethodByValue(10) prints 11
+public static void MethodByValue(int i) => Console.WriteLine(i);
+
+// MethodByValue(10) prints 11
 
 [InputArgumentIncrementor(Increment = 10)]
-public static void MethodByRef(ref int i) => Console.WriteLine(i);   // prints 20 for 10, the variable of the caller is 20 afterwards
+public static void MethodByRef(ref int i) => Console.WriteLine(i);
+
+// prints 20 for 10, the variable of the
+// caller is 20 afterwards
 ```
 
 ### Skipping the method or swallowing exceptions: `FlowBehavior`
 
-| Set in | `args.FlowBehavior` | Effect |
-|---|---|---|
-| `OnEntry` | `FlowBehavior.Return` | the method body (and the `OnEntry` of the following aspects) is skipped, the method returns `args.ReturnValue` |
-| `OnException` | `FlowBehavior.Continue` or `FlowBehavior.Return` | the exception is swallowed, the method returns `args.ReturnValue` |
-| `OnException` | `FlowBehavior.Default` or `FlowBehavior.RethrowException` | the exception is rethrown (default) |
+Set `args.FlowBehavior` in the aspect:
+
+- **Skip the method:** `FlowBehavior.Return` in `OnEntry`. The method body (and the `OnEntry` of the following aspects) is skipped, the method returns `args.ReturnValue`.
+- **Swallow an exception:** `FlowBehavior.Continue` (or `Return`) in `OnException`. The method returns `args.ReturnValue`.
+- **Rethrow the exception:** `FlowBehavior.Default` or `FlowBehavior.RethrowException` in `OnException`. This is the default.
 
 If no aspect sets `args.ReturnValue`, the method returns the default value of its return type (a completed task for `Task` and `Task<T>`).
 
 Details: [several aspects, `ref` returns](docs/method-behavior.md#skipping-the-method-or-swallowing-exceptions) and [async methods](docs/async-methods.md#flowbehavior-in-async-methods).
 
 ```csharp
-// for synchronous, not generic methods with one parameter
-public sealed class CacheAttribute : OnMethodBoundaryAspect
+public sealed class ReturnDefaultOnErrorAttribute : OnMethodBoundaryAspect
 {
-    private static readonly ConcurrentDictionary<object, object> Cache = new ConcurrentDictionary<object, object>();
-
-    public override void OnEntry(MethodExecutionArgs args)
+    public override void OnException(MethodExecutionArgs args)
     {
-        // the method and the instance belong to the key, otherwise other methods get the cached value as well
-        var key = (args.Method, args.Instance, args.Arguments[0]);
-        if (Cache.TryGetValue(key, out var cached))
-        {
-            args.ReturnValue = cached;
-            args.FlowBehavior = FlowBehavior.Return;   // skip the method body
-        }
-        args.MethodExecutionTag = key;
-    }
-
-    public override void OnExit(MethodExecutionArgs args)
-    {
-        Cache[args.MethodExecutionTag] = args.ReturnValue;
+        args.FlowBehavior = FlowBehavior.Continue;
     }
 }
 
-[Cache]
-public string LoadName(int id) { /* slow */ }   // the body runs once per object and id
+[ReturnDefaultOnError]
+public static int Parse(string text) => int.Parse(text);
+
+// Parse("abc") returns 0
 ```
 
-The example shows the principle: it never removes an entry, so the cache keeps growing and keeps the objects alive.
+An aspect that skips the method is the [cache in the wiki](https://github.com/vescon/MethodBoundaryAspect.Fody/wiki/Recipes#caching).
 
 ## Async methods
 
@@ -447,7 +430,7 @@ To run code when the asynchronous work has finished, continue the returned task 
 public override void OnExit(MethodExecutionArgs args)
 {
     if (args.ReturnValue is Task task)
-        task.ContinueWith(t => Console.WriteLine("Asynchronous work finished"));
+        task.ContinueWith(t => Console.WriteLine("finished"));
 }
 ```
 
@@ -507,6 +490,8 @@ An aspect is created for every call (an aspect without state is created once and
 - `args.Exception` is only set in `OnException`, `args.ReturnValue` only in `OnExit` (and is the returned `Task` for [async methods](#async-methods)).
 
 ## More documentation
+
+**New to aspects?** The [wiki](https://github.com/vescon/MethodBoundaryAspect.Fody/wiki) has a [step by step introduction](https://github.com/vescon/MethodBoundaryAspect.Fody/wiki/Getting-started), [recipes](https://github.com/vescon/MethodBoundaryAspect.Fody/wiki/Recipes) to copy and an [FAQ](https://github.com/vescon/MethodBoundaryAspect.Fody/wiki/FAQ). The pages here are the reference and always match the version of the code:
 
 | Page | Content |
 |---|---|

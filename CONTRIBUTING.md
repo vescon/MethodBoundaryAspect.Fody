@@ -25,7 +25,9 @@ dotnet test src/MethodBoundaryAspect.Fody.RuntimeTests --configuration Release -
   IL, warnings, configuration) into `UnitTests.NetCore`.
 - **Documentation.** A change users can notice goes into the [README](README.md) or the page of its topic in [docs](docs) and into the section of the next version in
   the [CHANGELOG](CHANGELOG.md).
-- **No new warnings.** The solution builds with `TreatWarningsAsErrors`.
+- **No new warnings.** Compiler warnings are errors (`TreatWarningsAsErrors`). A build of the solution shows 28 warnings
+  of the weaver, which are intended: the RuntimeTests contain four cases that write a warning (aspects on two events and an
+  interface, an async method with its own builder), each on seven runtimes. A change should not add others.
 - The weaver targets `netstandard2.0` only (Fody loads only that binary) and C# 8.
 
 ## How the weaver works

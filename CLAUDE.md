@@ -25,6 +25,7 @@ Read the README first: it is the user-facing description of what the weaver does
 | `CONTRIBUTING.md`, `SECURITY.md` | how to build and test and what a change needs; reporting vulnerabilities |
 | `src/MethodBoundaryAspect/PackageReadme.md` | the short README shown on nuget.org (keep it in line with the README) |
 | `.github/workflows/main.yaml` | the CI: build, tests, coverage, pack, package smoke test, samples, publish on a `v*` tag |
+| [Wiki](https://github.com/vescon/MethodBoundaryAspect.Fody/wiki) | step by step introduction, recipes to copy, FAQ. An own git repository (`https://github.com/vescon/MethodBoundaryAspect.Fody.wiki.git`), not versioned with the code: no reference there, link to `docs/`. The README links to its pages `Getting-started`, `Recipes` (`#caching`, `#using-a-logger-or-other-services`) and `FAQ` |
 | `Samples/` | complete sample projects for .NET and .NET Framework, built and run by the CI |
 
 ## Commands
@@ -81,4 +82,4 @@ Special cases already handled (keep them working): ref structs (`Span<T>`) are p
 ## Conventions
 
 - Changes to woven behavior should get a RuntimeTests test (runs on all seven runtimes); weaving-level details (emitted IL, warnings, config) go into UnitTests.NetCore.
-- Behavior changes for users belong in the user documentation: the README (introduction, writing and applying aspects, troubleshooting; keep it short) or the page of the topic in `docs/` (`applying-aspects`, `method-behavior`, `async-methods`, `ref-structs`, `performance`, `configuration`, `build-warnings`, `upgrading-to-version-3` with the breaking changes per major version), and in the section of the next version in CHANGELOG.md (a section "x.y.z (not released yet)" at the top; add it if the last section is a released version). The benchmark tables are in docs/performance.md. `ConfigurationWarningTests` checks the configuration examples of the README and of docs/configuration.md.
+- Behavior changes for users belong in the user documentation: the README (introduction, writing and applying aspects, troubleshooting; keep it short; tables with at most three narrow columns and no long code lines, it is read on phones as well) or the page of the topic in `docs/` (`applying-aspects`, `method-behavior`, `async-methods`, `ref-structs`, `performance`, `configuration`, `build-warnings`, `upgrading-to-version-3` with the breaking changes per major version), and in the section of the next version in CHANGELOG.md (a section "x.y.z (not released yet)" at the top; add it if the last section is a released version). The benchmark tables are in docs/performance.md. `ConfigurationWarningTests` checks the configuration examples of the README and of docs/configuration.md.

@@ -1,6 +1,6 @@
 name: Feature request or question
 description: An idea, or a question how to do something with an aspect.
-labels: [question]
+labels: [enhancement]
 body:
   - type: textarea
     id: goal
